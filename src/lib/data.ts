@@ -1,5 +1,6 @@
 import type { Post, User } from './types';
 import { PlaceHolderImages } from './placeholder-images';
+import { Timestamp } from 'firebase/firestore';
 
 export const mockUsers: User[] = [
   { id: 'user1', name: 'Alice Johnson', avatarUrl: 'https://i.pravatar.cc/150?u=user1' },
@@ -25,9 +26,8 @@ const getImage = (id: string) => {
     return { imageUrl: img.imageUrl, imageHint: img.imageHint };
 }
 
-export const mockPosts: Post[] = [
+export const mockPosts: Omit<Post, 'id'>[] = [
   {
-    id: 'post1',
     userId: 'user1',
     category: 'Garbage',
     title: 'Overflowing Bins at Echo Park',
@@ -36,11 +36,10 @@ export const mockPosts: Post[] = [
     ...getRandomCoords(),
     upvotes: 128,
     volunteers: 3,
-    timestamp: new Date(Date.now() - 1000 * 60 * 60 * 2), // 2 hours ago
+    timestamp: Timestamp.fromDate(new Date(Date.now() - 1000 * 60 * 60 * 2)), // 2 hours ago
     urgency: 'high',
   },
   {
-    id: 'post2',
     userId: 'user2',
     category: 'Potholes',
     title: 'Major Pothole on Sunset Blvd',
@@ -49,11 +48,10 @@ export const mockPosts: Post[] = [
     ...getRandomCoords(),
     upvotes: 256,
     volunteers: 0,
-    timestamp: new Date(Date.now() - 1000 * 60 * 60 * 24), // 1 day ago
+    timestamp: Timestamp.fromDate(new Date(Date.now() - 1000 * 60 * 60 * 24)), // 1 day ago
     urgency: 'high',
   },
   {
-    id: 'post3',
     userId: 'user3',
     category: 'Water Issue',
     title: 'Leaking Fire Hydrant',
@@ -62,11 +60,10 @@ export const mockPosts: Post[] = [
     ...getRandomCoords(),
     upvotes: 78,
     volunteers: 1,
-    timestamp: new Date(Date.now() - 1000 * 60 * 60 * 8), // 8 hours ago
+    timestamp: Timestamp.fromDate(new Date(Date.now() - 1000 * 60 * 60 * 8)), // 8 hours ago
     urgency: 'high',
   },
   {
-    id: 'post4',
     userId: 'user1',
     category: 'Lost & Found',
     title: 'Lost Dog in Griffith Park',
@@ -75,11 +72,10 @@ export const mockPosts: Post[] = [
     ...getRandomCoords(),
     upvotes: 312,
     volunteers: 15,
-    timestamp: new Date(Date.now() - 1000 * 60 * 30), // 30 minutes ago
+    timestamp: Timestamp.fromDate(new Date(Date.now() - 1000 * 60 * 30)), // 30 minutes ago
     urgency: 'medium',
   },
   {
-    id: 'post5',
     userId: 'user2',
     category: 'Event',
     title: 'Community Cleanup Day',
@@ -88,11 +84,10 @@ export const mockPosts: Post[] = [
     ...getRandomCoords(),
     upvotes: 45,
     volunteers: 22,
-    timestamp: new Date(Date.now() - 1000 * 60 * 60 * 24 * 3), // 3 days ago
+    timestamp: Timestamp.fromDate(new Date(Date.now() - 1000 * 60 * 60 * 24 * 3)), // 3 days ago
     urgency: 'low',
   },
   {
-    id: 'post6',
     userId: 'user3',
     category: 'News',
     title: 'New Bike Lanes on 7th Street',
@@ -101,11 +96,10 @@ export const mockPosts: Post[] = [
     ...getRandomCoords(),
     upvotes: 92,
     volunteers: 0,
-    timestamp: new Date(Date.now() - 1000 * 60 * 60 * 48), // 2 days ago
+    timestamp: Timestamp.fromDate(new Date(Date.now() - 1000 * 60 * 60 * 48)), // 2 days ago
     urgency: 'low',
   },
   {
-    id: 'post7',
     userId: 'user1',
     category: 'Other',
     title: 'Fallen Tree Blocking Road',
@@ -114,11 +108,10 @@ export const mockPosts: Post[] = [
     ...getRandomCoords(),
     upvotes: 189,
     volunteers: 2,
-    timestamp: new Date(Date.now() - 1000 * 60 * 60 * 1), // 1 hour ago
+    timestamp: Timestamp.fromDate(new Date(Date.now() - 1000 * 60 * 60 * 1)), // 1 hour ago
     urgency: 'high',
   },
   {
-    id: 'post8',
     userId: 'user2',
     category: 'Other',
     title: 'Broken Streetlight',
@@ -127,7 +120,7 @@ export const mockPosts: Post[] = [
     ...getRandomCoords(),
     upvotes: 64,
     volunteers: 0,
-    timestamp: new Date(Date.now() - 1000 * 60 * 60 * 24 * 5), // 5 days ago
+    timestamp: Timestamp.fromDate(new Date(Date.now() - 1000 * 60 * 60 * 24 * 5)), // 5 days ago
     urgency: 'medium',
   },
 ];

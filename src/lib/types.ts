@@ -1,3 +1,5 @@
+import { Timestamp } from "firebase/firestore";
+
 export type Category =
   | 'Garbage'
   | 'Potholes'
@@ -21,12 +23,13 @@ export interface Post {
   lng: number;
   upvotes: number;
   volunteers: number;
-  timestamp: Date;
+  timestamp: Timestamp | Date; // Allow both for client-side creation and Firestore data
   urgency?: UrgencyLevel;
 }
 
 export interface PostWithDistance extends Post {
   distance: number;
+  timestamp: Date; // Ensure timestamp is a Date object for client-side sorting
 }
 
 export interface User {

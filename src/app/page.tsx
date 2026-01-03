@@ -9,71 +9,47 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useLocation } from '@/hooks/use-location';
-import { mockPosts as defaultMockPosts } from '@/lib/data';
 import type { Post, PostWithDistance, SortType } from '@/lib/types';
 import { calculateDistance } from '@/lib/utils';
 import { prioritizePosts } from '@/ai/flows/prioritize';
 import Link from 'next/link';
+import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
+import { collection, query, orderBy, limit } from 'firebase/firestore';
 
 const POST_RADIUS_KM = 10;
+const GLOBAL_FEED_POST_LIMIT = 50;
 
 export default function Home(): ReactElement {
   const { location, error: locationError, getLocation } = useLocation();
-  const [allPosts, setAllPosts] = useState<Post[]>([]);
-  const [posts, setPosts] = useState<PostWithDistance[]>([]);
   const [sortType, setSortType] = useState<SortType>('priority');
   const [isClient, setIsClient] = useState(false);
   const [feedType, setFeedType] = useState<'nearby' | 'global'>('nearby');
+  
+  const firestore = useFirestore();
 
-  const loadPosts = useCallback(() => {
-    const storedPosts = localStorage.getItem('mockPosts');
-    if (storedPosts) {
-      const parsedPosts = JSON.parse(storedPosts).map((p: any) => ({
-        ...p,
-        timestamp: new Date(p.timestamp),
-      }));
-      setAllPosts(parsedPosts);
-    } else {
-      setAllPosts(defaultMockPosts);
-      localStorage.setItem('mockPosts', JSON.stringify(defaultMockPosts));
+  const postsRef = useMemoFirebase(() => collection(firestore, 'posts'), [firestore]);
+  const postsQuery = useMemoFirebase(() => {
+    if (!postsRef) return null;
+    return query(postsRef, orderBy('timestamp', 'desc'), limit(GLOBAL_FEED_POST_LIMIT));
+  }, [postsRef]);
+
+  const { data: allPosts, isLoading: isLoadingPosts, error: postsError } = useCollection<Post>(postsQuery);
+
+  const postsWithDistance = useMemo(() => {
+    if (!allPosts) return [];
+    if (location && feedType === 'nearby') {
+      return allPosts.map(post => ({
+        ...post,
+        distance: calculateDistance(location.latitude, location.longitude, post.lat, post.lng),
+      })).filter(post => post.distance <= POST_RADIUS_KM);
     }
-  }, []);
+    // For global feed, distance is not relevant
+    return allPosts.map(post => ({ ...post, distance: -1 }));
+  }, [allPosts, location, feedType]);
 
-  useEffect(() => {
-    setIsClient(true);
-    loadPosts();
-    getLocation();
-  }, [loadPosts, getLocation]);
-
-  useEffect(() => {
-    if (location && allPosts.length > 0) {
-      setFeedType('nearby');
-      const postsWithDistance = allPosts.map((post) => {
-        const distance = calculateDistance(
-          location.latitude,
-          location.longitude,
-          post.lat,
-          post.lng
-        );
-        return { ...post, distance };
-      });
-
-      const nearbyPosts = postsWithDistance.filter(
-        (post) => post.distance <= POST_RADIUS_KM
-      );
-
-      setPosts(nearbyPosts);
-    } else if (allPosts.length > 0) {
-      // Fallback to global feed if location is not available
-      setFeedType('global');
-      const postsWithDistance = allPosts.map((post) => ({ ...post, distance: -1 }));
-      setPosts(postsWithDistance);
-    }
-  }, [location, allPosts, locationError]);
 
   const sortedPosts = useMemo(() => {
-    let sorted = [...posts];
-    // Disable distance sort for global feed
+    let sorted = [...postsWithDistance];
     const currentSortType = feedType === 'global' && sortType === 'distance' ? 'priority' : sortType;
 
     switch (currentSortType) {
@@ -85,7 +61,7 @@ export default function Home(): ReactElement {
         break;
       case 'distance':
         if (feedType === 'nearby') {
-            sorted.sort((a, b) => a.distance - b.distance);
+          sorted.sort((a, b) => a.distance - b.distance);
         }
         break;
       case 'priority':
@@ -94,20 +70,47 @@ export default function Home(): ReactElement {
         break;
     }
     return sorted;
-  }, [posts, sortType, feedType]);
+  }, [postsWithDistance, sortType, feedType]);
 
-  if (!isClient) {
+  useEffect(() => {
+    setIsClient(true);
+    getLocation();
+  }, [getLocation]);
+
+  useEffect(() => {
+    if (location) {
+      setFeedType('nearby');
+    } else {
+      setFeedType('global');
+    }
+  }, [location, locationError]);
+
+
+  if (!isClient || isLoadingPosts) {
     return (
       <div className="container mx-auto max-w-lg p-4">
-        <div className="my-6">
+        <div className="my-6 flex justify-between items-center">
+          <Skeleton className="h-10 w-48" />
           <Skeleton className="h-10 w-64" />
         </div>
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {[...Array(6)].map((_, i) => (
-            <div key={i} className="space-y-4">
-              <Skeleton className="h-48 w-full" />
+        <div className="grid gap-6 sm:grid-cols-1">
+          {[...Array(3)].map((_, i) => (
+            <div key={i} className="space-y-3 rounded-lg border p-4">
+              <div className="flex items-center gap-4">
+                <Skeleton className="h-10 w-10 rounded-full" />
+                <div className="space-y-2">
+                    <Skeleton className="h-4 w-24" />
+                    <Skeleton className="h-3 w-20" />
+                </div>
+              </div>
+              <Skeleton className="h-48 w-full rounded-md" />
               <Skeleton className="h-6 w-3/4" />
-              <Skeleton className="h-4 w-1/2" />
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-5/6" />
+               <div className="flex justify-between pt-2">
+                <Skeleton className="h-10 w-32" />
+                <Skeleton className="h-10 w-32" />
+              </div>
             </div>
           ))}
         </div>
@@ -115,7 +118,7 @@ export default function Home(): ReactElement {
     );
   }
 
-  if (!location && !locationError && isClient) {
+  if (!location && !locationError) {
     return (
       <div className="flex h-[calc(100vh-10rem)] flex-col items-center justify-center gap-4 text-center">
         <Loader className="h-12 w-12 animate-spin text-primary" />
@@ -126,22 +129,33 @@ export default function Home(): ReactElement {
       </div>
     );
   }
+  
 
   return (
     <div className="container mx-auto max-w-lg p-4">
         {locationError && (
-             <Alert variant="destructive" className="mb-6">
+             <Alert variant="default" className="mb-6 bg-yellow-50 border-yellow-200 text-yellow-800 dark:bg-yellow-900/30 dark:border-yellow-800 dark:text-yellow-300 [&>svg]:text-yellow-600 dark:[&>svg]:text-yellow-400">
              <AlertCircle className="h-4 w-4" />
              <AlertTitle>Showing Global Feed</AlertTitle>
              <AlertDescription>
                Could not get your location. Please enable location services to see nearby posts.
-               <Button variant="secondary" size="sm" onClick={getLocation} className="mt-2 ml-2">
+               <Button variant="secondary" size="sm" onClick={getLocation} className="mt-2 ml-auto block">
                  Retry
                </Button>
              </AlertDescription>
            </Alert>
         )}
       <FeedControls sortType={sortType} onSortChange={setSortType} isGlobalFeed={feedType === 'global'} />
+
+      {postsError && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Error loading posts</AlertTitle>
+          <AlertDescription>
+            There was a problem loading the feed. Please try again later.
+          </AlertDescription>
+        </Alert>
+      )}
 
       {sortedPosts.length > 0 ? (
         <div className="grid gap-6 sm:grid-cols-1">
@@ -150,17 +164,20 @@ export default function Home(): ReactElement {
           ))}
         </div>
       ) : (
-        <div className="mt-12 flex flex-col items-center justify-center gap-4 rounded-lg border-2 border-dashed border-border bg-card p-12 text-center">
-          <MapPinOff className="h-12 w-12 text-muted-foreground" />
-          <h2 className="text-xl font-semibold">Nothing to see here... yet!</h2>
-          <p className="max-w-md text-muted-foreground">
-            There are no posts within a {POST_RADIUS_KM}km radius, or you might be the first
-            to post in your area.
-          </p>
-          <Button asChild>
-            <Link href="/create-post">Be the First to Post</Link>
-          </Button>
-        </div>
+        !isLoadingPosts && (
+            <div className="mt-12 flex flex-col items-center justify-center gap-4 rounded-lg border-2 border-dashed border-border bg-card p-12 text-center">
+              <MapPinOff className="h-12 w-12 text-muted-foreground" />
+              <h2 className="text-xl font-semibold">Nothing to see here... yet!</h2>
+              <p className="max-w-md text-muted-foreground">
+                {feedType === 'nearby' 
+                  ? `There are no posts within a ${POST_RADIUS_KM}km radius. Be the first to post in your area!`
+                  : `No posts have been created yet. Start the conversation!`}
+              </p>
+              <Button asChild>
+                <Link href="/create-post">Be the First to Post</Link>
+              </Button>
+            </div>
+        )
       )}
     </div>
   );

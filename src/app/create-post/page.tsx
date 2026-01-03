@@ -25,13 +25,15 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useRouter } from 'next/navigation';
-import type { Category, Post, UrgencyLevel } from '@/lib/types';
+import type { Category, Post } from '@/lib/types';
 import { Loader, MapPin, Upload } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useLocation } from '@/hooks/use-location';
 import { prioritizeIssue } from '@/ai/ai-issue-prioritization';
 import { PlaceHolderImages } from '@/lib/placeholder-images';
+import { useFirestore, useUser, addDocumentNonBlocking } from '@/firebase';
+import { collection, serverTimestamp } from 'firebase/firestore';
 
 const categories: Category[] = [
   'Garbage',
@@ -61,10 +63,19 @@ export default function CreatePostPage() {
   const { location, error: locationError, getLocation } = useLocation();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const firestore = useFirestore();
+  const { user, isUserLoading } = useUser();
+
   useEffect(() => {
     setIsClient(true);
     getLocation();
   }, [getLocation]);
+
+  useEffect(() => {
+    if (!isUserLoading && !user) {
+      router.replace('/login');
+    }
+  }, [user, isUserLoading, router]);
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -81,7 +92,15 @@ export default function CreatePostPage() {
         title: 'Location not found',
         description: 'We could not determine your location. Please try again.',
       });
-      getLocation(); // Try to get location again
+      getLocation();
+      return;
+    }
+    if (!user) {
+      toast({
+        variant: 'destructive',
+        title: 'Not Authenticated',
+        description: 'You must be logged in to create a post.',
+      });
       return;
     }
 
@@ -96,9 +115,8 @@ export default function CreatePostPage() {
 
       const randomImage = PlaceHolderImages[Math.floor(Math.random() * PlaceHolderImages.length)];
 
-      const newPost: Post = {
-        id: `post_${new Date().getTime()}`,
-        userId: 'user1', // Mock user
+      const newPost: Omit<Post, 'id'> = {
+        userId: user.uid,
         category: values.category,
         title: values.title,
         description: values.description,
@@ -108,15 +126,13 @@ export default function CreatePostPage() {
         lng: location.longitude,
         upvotes: 0,
         volunteers: 0,
-        timestamp: new Date(),
-        urgency: urgencyLevel as UrgencyLevel,
+        timestamp: serverTimestamp(),
+        urgency: urgencyLevel,
       };
 
-      // Save to local storage to simulate persistence
-      const existingPosts = JSON.parse(localStorage.getItem('mockPosts') || '[]');
-      const updatedPosts = [newPost, ...existingPosts];
-      localStorage.setItem('mockPosts', JSON.stringify(updatedPosts));
-
+      const postsCollection = collection(firestore, 'posts');
+      addDocumentNonBlocking(postsCollection, newPost);
+      
       toast({
         title: 'Post Created!',
         description: 'Your post is now live for the community to see.',
@@ -127,14 +143,14 @@ export default function CreatePostPage() {
       toast({
         variant: 'destructive',
         title: 'Error creating post',
-        description: 'There was an issue with the AI or saving the post. Please try again.',
+        description: 'There was an issue creating your post. Please try again.',
       });
     } finally {
       setIsSubmitting(false);
     }
   }
 
-  if (!isClient) {
+  if (!isClient || isUserLoading) {
     return (
         <div className="container mx-auto max-w-lg py-10">
             <Card>
@@ -264,7 +280,7 @@ export default function CreatePostPage() {
                 </div>
               </FormItem>
 
-              <Button type="submit" disabled={isSubmitting}>
+              <Button type="submit" disabled={isSubmitting || !location || !user}>
                 {isSubmitting && <Loader className="mr-2 h-4 w-4 animate-spin" />}
                 Submit Post
               </Button>

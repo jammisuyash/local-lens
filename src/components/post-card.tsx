@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Image from 'next/image';
 import {
   Card,
@@ -27,10 +27,11 @@ import {
   Globe,
 } from 'lucide-react';
 import type { PostWithDistance, Category } from '@/lib/types';
-import { mockUsers } from '@/lib/data';
 import { formatDistanceToNow } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
+import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
+import { doc, runTransaction, serverTimestamp, collection } from 'firebase/firestore';
 
 interface PostCardProps {
   post: PostWithDistance;
@@ -58,58 +59,108 @@ const categoryColors: Record<Category, string> = {
 };
 
 export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
-  const [upvotes, setUpvotes] = useState(post.upvotes);
-  const [volunteers, setVolunteers] = useState(post.volunteers);
-  const [isUpvoted, setIsUpvoted] = useState(false);
-  const [isVolunteered, setIsVolunteered] = useState(false);
   const { toast } = useToast();
+  const { user } = useUser();
+  const firestore = useFirestore();
 
-  const user = mockUsers.find((u) => u.id === post.userId);
+  const authorRef = useMemoFirebase(() => user ? doc(firestore, 'users', post.userId) : null, [firestore, post.userId]);
+  const { data: author } = useDoc(authorRef);
+  
+  const upvoteRef = useMemoFirebase(() => user ? doc(firestore, 'posts', post.id, 'upvotes', user.uid) : null, [firestore, post.id, user]);
+  const { data: upvote } = useDoc(upvoteRef);
+  
+  const volunteerRef = useMemoFirebase(() => user ? doc(firestore, 'posts', post.id, 'volunteers', user.uid) : null, [firestore, post.id, user]);
+  const { data: volunteer } = useDoc(volunteerRef);
 
-  const handleUpvote = () => {
-    if (isUpvoted) {
-      setUpvotes((prev) => prev - 1);
-      setIsUpvoted(false);
-    } else {
-      setUpvotes((prev) => prev + 1);
-      setIsUpvoted(true);
-      if(isVolunteered) {
-        setVolunteers((prev) => prev - 1);
-        setIsVolunteered(false);
-      }
-    }
-  };
+  const isUpvoted = !!upvote;
+  const isVolunteered = !!volunteer;
 
-  const handleVolunteer = () => {
-    if(isVolunteered) {
-        setVolunteers((prev) => prev - 1);
-        setIsVolunteered(false);
-    } else {
-        setVolunteers((prev) => prev + 1);
-        setIsVolunteered(true);
-        if(isUpvoted) {
-            setUpvotes((prev) => prev - 1);
-            setIsUpvoted(false);
-        }
+  const handleUpvote = async () => {
+    if (!user || !upvoteRef) return;
+    try {
+        await runTransaction(firestore, async (transaction) => {
+            const postRef = doc(firestore, 'posts', post.id);
+            const postDoc = await transaction.get(postRef);
+
+            if (!postDoc.exists()) {
+                throw "Post does not exist!";
+            }
+
+            const newUpvoteCount = postDoc.data().upvotes + (isUpvoted ? -1 : 1);
+            transaction.update(postRef, { upvotes: newUpvoteCount });
+
+            if (isUpvoted) {
+                transaction.delete(upvoteRef);
+            } else {
+                transaction.set(upvoteRef, { userId: user.uid, timestamp: serverTimestamp() });
+                if(isVolunteered && volunteerRef) {
+                    transaction.delete(volunteerRef);
+                    const newVolunteerCount = postDoc.data().volunteers - 1;
+                    transaction.update(postRef, { volunteers: newVolunteerCount });
+                }
+            }
+        });
+    } catch (e) {
+        console.error("Upvote transaction failed: ", e);
         toast({
-          title: "Thank you for volunteering!",
-          description: "Your help makes the community better.",
+            variant: "destructive",
+            title: "Error",
+            description: "Could not process your upvote. Please try again.",
         });
     }
   };
-  
-  const urgencyClass = post.urgency === 'high' ? 'border-red-500 animate-pulse-border' : '';
+
+  const handleVolunteer = async () => {
+    if (!user || !volunteerRef) return;
+    try {
+        await runTransaction(firestore, async (transaction) => {
+            const postRef = doc(firestore, 'posts', post.id);
+            const postDoc = await transaction.get(postRef);
+
+            if (!postDoc.exists()) {
+                throw "Post does not exist!";
+            }
+
+            const newVolunteerCount = postDoc.data().volunteers + (isVolunteered ? -1 : 1);
+            transaction.update(postRef, { volunteers: newVolunteerCount });
+
+            if (isVolunteered) {
+                transaction.delete(volunteerRef);
+            } else {
+                transaction.set(volunteerRef, { userId: user.uid, postId: post.id });
+                 if(isUpvoted && upvoteRef) {
+                    transaction.delete(upvoteRef);
+                    const newUpvoteCount = postDoc.data().upvotes - 1;
+                    transaction.update(postRef, { upvotes: newUpvoteCount });
+                }
+                toast({
+                    title: "Thank you for volunteering!",
+                    description: "Your help makes the community better.",
+                });
+            }
+        });
+    } catch (e) {
+        console.error("Volunteer transaction failed: ", e);
+        toast({
+            variant: "destructive",
+            title: "Error",
+            description: "Could not process your volunteer action. Please try again.",
+        });
+    }
+  };
+
+  const urgencyClass = post.urgency === 'high' ? 'border-destructive border-2 animate-pulse-border' : '';
 
 
   return (
     <Card className={cn("flex flex-col overflow-hidden shadow-md transition-shadow hover:shadow-xl", urgencyClass)}>
       <CardHeader className="flex flex-row items-center gap-4 p-4">
         <Avatar>
-          <AvatarImage src={user?.avatarUrl} alt={user?.name} />
-          <AvatarFallback>{user?.name.charAt(0)}</AvatarFallback>
+          <AvatarImage src={author?.avatarUrl} alt={author?.name} />
+          <AvatarFallback>{author?.name?.charAt(0) || 'U'}</AvatarFallback>
         </Avatar>
         <div className="flex-1">
-          <p className="font-semibold">{user?.name}</p>
+          <p className="font-semibold">{author?.name || 'Anonymous'}</p>
           <p className="text-xs text-muted-foreground">
             {formatDistanceToNow(post.timestamp, { addSuffix: true })}
           </p>
@@ -150,13 +201,13 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
             </div>
         </div>
         <div className="grid w-full grid-cols-2 gap-2">
-          <Button variant={isUpvoted ? "default" : "outline"} onClick={handleUpvote}>
+          <Button variant={isUpvoted ? "default" : "outline"} onClick={handleUpvote} disabled={!user}>
             <ThumbsUp className="mr-2 h-4 w-4" />
-            Upvote ({upvotes})
+            Upvote ({post.upvotes})
           </Button>
-          <Button variant={isVolunteered ? "secondary" : "outline"} className={isVolunteered ? 'bg-accent text-accent-foreground hover:bg-accent/90' : ''} onClick={handleVolunteer}>
+          <Button variant={isVolunteered ? "secondary" : "outline"} className={isVolunteered ? 'bg-accent text-accent-foreground hover:bg-accent/90' : ''} onClick={handleVolunteer} disabled={!user}>
             <HandHeart className="mr-2 h-4 w-4" />
-            I can help ({volunteers})
+            I can help ({post.volunteers})
           </Button>
         </div>
       </CardFooter>
