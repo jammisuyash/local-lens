@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import Image from 'next/image';
 import {
   Card,
@@ -32,12 +32,12 @@ import {
   FileCheck,
   Loader,
 } from 'lucide-react';
-import type { PostWithDistance, Category } from '@/lib/types';
+import type { PostWithDistance, Category, User } from '@/lib/types';
 import { formatDistanceToNow } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
-import { useUser, useFirestore, useDoc, errorEmitter, FirestorePermissionError, updateDocumentNonBlocking } from '@/firebase';
-import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { useUser, useFirestore, useDoc, updateDocumentNonBlocking, deleteDocumentNonBlocking, setDocumentNonBlocking } from '@/firebase';
+import { doc, runTransaction, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { useLocation } from '@/hooks/use-location';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from './ui/dialog';
 import { Input } from './ui/input';
@@ -95,7 +95,14 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
     return doc(firestore, 'users', post.authorId);
   }, [firestore, post.authorId]);
   
-  const { data: author } = useDoc(authorRef);
+  const { data: author } = useDoc<User>(authorRef);
+
+  const resolverRef = useMemo(() => {
+    if (!firestore || !post.resolvedBy) return null;
+    return doc(firestore, 'users', post.resolvedBy);
+  }, [firestore, post.resolvedBy]);
+
+  const { data: resolver } = useDoc<User>(resolverRef);
   
   const upvoteRef = useMemo(() => user && firestore ? doc(firestore, 'posts', post.id, 'upvotes', user.uid) : null, [firestore, post.id, user]);
   const { data: upvote } = useDoc(upvoteRef);
@@ -121,39 +128,27 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
   const handleUpvote = async () => {
     if (!user || !upvoteRef || !firestore) return;
 
-    const upvoteData = { userId: user.uid, postId: post.id, timestamp: serverTimestamp() };
-    
-    runTransaction(firestore, async (transaction) => {
-        const postRef = doc(firestore, 'posts', post.id);
-        const postDoc = await transaction.get(postRef);
+    const postRef = doc(firestore, 'posts', post.id);
 
+    try {
+      await runTransaction(firestore, async (transaction) => {
+        const postDoc = await transaction.get(postRef);
         if (!postDoc.exists()) {
             throw "Post does not exist!";
         }
 
-        const newUpvoteCount = postDoc.data().upvotes + (isUpvoted ? -1 : 1);
-        transaction.update(postRef, { upvotes: newUpvoteCount });
-
         if (isUpvoted) {
             transaction.delete(upvoteRef);
+            transaction.update(postRef, { upvotes: postDoc.data().upvotes - 1 });
         } else {
-            transaction.set(upvoteRef, upvoteData);
-            if(isVolunteered && volunteerRef) {
-                transaction.delete(volunteerRef);
-                const newVolunteerCount = postDoc.data().volunteers - 1;
-                transaction.update(postRef, { volunteers: newVolunteerCount });
-            }
+            transaction.set(upvoteRef, { userId: user.uid, postId: post.id, timestamp: serverTimestamp() });
+            transaction.update(postRef, { upvotes: postDoc.data().upvotes + 1 });
         }
-    }).catch((error) => {
-        errorEmitter.emit(
-            'permission-error',
-            new FirestorePermissionError({
-                path: upvoteRef.path,
-                operation: isUpvoted ? 'delete' : 'create',
-                requestResourceData: isUpvoted ? undefined : { userId: user.uid, postId: post.id, timestamp: serverTimestamp() },
-            })
-        )
-    });
+      });
+    } catch(e) {
+      console.error("Upvote transaction failed: ", e);
+      toast({ variant: 'destructive', title: 'Error', description: 'Could not process your upvote.'})
+    }
   };
 
   const handleVolunteer = async () => {
@@ -167,56 +162,40 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
       return;
     }
     
-    const volunteerData = { 
-      userId: user.uid, 
-      postId: post.id,
-      latitude: location.latitude,
-      longitude: location.longitude,
-    };
+    const postRef = doc(firestore, 'posts', post.id);
 
-    runTransaction(firestore, async (transaction) => {
-        const postRef = doc(firestore, 'posts', post.id);
-        const postDoc = await transaction.get(postRef);
-
-        if (!postDoc.exists()) {
-            throw "Post does not exist!";
-        }
-
-        const newVolunteerCount = postDoc.data().volunteers + (isVolunteered ? -1 : 1);
-        let postUpdates: any = { volunteers: newVolunteerCount };
-
-        if (!isVolunteered && newVolunteerCount >= 1 && post.status === 'open') {
-            postUpdates.status = 'in_progress';
-        } else if (isVolunteered && newVolunteerCount === 0 && post.status === 'in_progress') {
-            postUpdates.status = 'open';
-        }
-        
-        transaction.update(postRef, postUpdates);
+    try {
+        const batch = writeBatch(firestore);
 
         if (isVolunteered) {
-            transaction.delete(volunteerRef);
+            batch.delete(volunteerRef);
+            batch.update(postRef, { 
+                volunteers: Math.max(0, post.volunteers - 1),
+                status: (post.volunteers - 1) <= 0 ? 'open' : 'in_progress',
+            });
         } else {
-            transaction.set(volunteerRef, volunteerData);
-             if(isUpvoted && upvoteRef) {
-                transaction.delete(upvoteRef);
-                const newUpvoteCount = postDoc.data().upvotes - 1;
-                transaction.update(postRef, { upvotes: newUpvoteCount });
+            batch.set(volunteerRef, { userId: user.uid, postId: post.id, latitude: location.latitude, longitude: location.longitude });
+            batch.update(postRef, { 
+                volunteers: post.volunteers + 1,
+                status: 'in_progress',
+            });
+
+            if (isUpvoted && upvoteRef) {
+                batch.delete(upvoteRef);
+                batch.update(postRef, { upvotes: Math.max(0, post.upvotes - 1) });
             }
-            toast({
+             toast({
                 title: "Thank you for volunteering!",
                 description: "Your help makes the community better.",
             });
         }
-    }).catch((error) => {
-        errorEmitter.emit(
-            'permission-error',
-            new FirestorePermissionError({
-                path: volunteerRef.path,
-                operation: isVolunteered ? 'delete' : 'create',
-                requestResourceData: isVolunteered ? undefined : volunteerData,
-            })
-        )
-    });
+
+        await batch.commit();
+
+    } catch (e) {
+        console.error("Volunteer transaction failed: ", e);
+        toast({ variant: 'destructive', title: 'Error', description: 'Could not process your request.'})
+    }
   };
 
   const handleMarkAsResolved = async () => {
@@ -251,7 +230,7 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
 
   const urgencyClass = post.urgency === 'high' && post.status !== 'resolved' ? 'border-destructive border-2 animate-pulse-border' : '';
   const currentStatus = statusInfo[post.status || 'open'];
-  const canMarkAsResolved = isVolunteered || (user && user.uid === post.authorId);
+  const canMarkAsResolved = (isVolunteered || (user && user.uid === post.authorId)) && post.status === 'in_progress';
 
   return (
     <Card className={cn("flex flex-col overflow-hidden shadow-md transition-shadow hover:shadow-xl", urgencyClass, post.status === 'resolved' && 'bg-muted/30')}>
@@ -303,9 +282,12 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
                 <div className={cn("flex items-center gap-1.5", currentStatus.color)}>
                     {currentStatus.icon}
                     <span className="font-semibold">{currentStatus.text}</span>
+                    {post.status === 'resolved' && resolver && (
+                      <span className='ml-1 text-xs'>(by {resolver.name})</span>
+                    )}
                 </div>
             </div>
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1.5">
                 {isGlobalFeed ? (
                     <>
                         <Globe className="h-4 w-4 text-primary" />
@@ -322,7 +304,7 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
 
         {post.status !== 'resolved' && (
           <div className="grid w-full grid-cols-2 gap-2">
-            <Button variant={isUpvoted ? "default" : "outline"} onClick={handleUpvote} disabled={!user}>
+            <Button variant={isUpvoted ? "default" : "outline"} onClick={handleUpvote} disabled={!user || isVolunteered}>
               <ThumbsUp className="mr-2 h-4 w-4" />
               Upvote ({post.upvotes})
             </Button>
@@ -333,7 +315,7 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
           </div>
         )}
 
-        {canMarkAsResolved && post.status === 'in_progress' && (
+        {canMarkAsResolved && (
             <Button variant="gooey" className="w-full bg-green-500 text-white hover:bg-green-600" onClick={() => setIsResolveDialogOpen(true)}>
                 <CheckCircle2 className="mr-2 h-4 w-4" />
                 Mark as Resolved
