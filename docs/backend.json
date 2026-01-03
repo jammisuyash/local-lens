@@ -1,0 +1,236 @@
+{
+  "entities": {
+    "User": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "User",
+      "type": "object",
+      "description": "Represents a user within the LocalLens application.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the User entity."
+        },
+        "name": {
+          "type": "string",
+          "description": "User's display name."
+        },
+        "phone": {
+          "type": "string",
+          "description": "User's phone number."
+        },
+        "email": {
+          "type": "string",
+          "description": "User's email address.",
+          "format": "email"
+        },
+        "latitude": {
+          "type": "number",
+          "description": "User's last known latitude."
+        },
+        "longitude": {
+          "type": "number",
+          "description": "User's last known longitude."
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "Post": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Post",
+      "type": "object",
+      "description": "Represents a post (issue, event, news) in the LocalLens application.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Post entity."
+        },
+        "authorId": {
+          "type": "string",
+          "description": "Reference to User. (Relationship: User 1:N Post)"
+        },
+        "type": {
+          "type": "string",
+          "description": "Type of post (issue, event, news)."
+        },
+        "category": {
+          "type": "string",
+          "description": "Category of the post (garbage, potholes, etc.)."
+        },
+        "title": {
+          "type": "string",
+          "description": "Title of the post."
+        },
+        "description": {
+          "type": "string",
+          "description": "Detailed description of the post."
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "URL of the image associated with the post.",
+          "format": "uri"
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Latitude of the post's location."
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Longitude of the post's location."
+        },
+        "upvotes": {
+          "type": "number",
+          "description": "Number of upvotes the post has received."
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "Timestamp of when the post was created.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "authorId"
+      ]
+    },
+    "Volunteer": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Volunteer",
+      "type": "object",
+      "description": "Represents a user volunteering for a post.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Volunteer entity."
+        },
+        "postId": {
+          "type": "string",
+          "description": "Reference to Post. (Relationship: Post 1:N Volunteer)"
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to User. (Relationship: User 1:N Volunteer)"
+        }
+      },
+      "required": [
+        "id",
+        "postId",
+        "userId"
+      ]
+    },
+    "Upvote": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Upvote",
+      "type": "object",
+      "description": "Represents a user upvoting a post.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Upvote entity."
+        },
+        "postId": {
+          "type": "string",
+          "description": "Reference to Post. (Relationship: Post 1:N Upvote)"
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to User. (Relationship: User 1:N Upvote)"
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "Timestamp of when the upvote was created.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "postId",
+        "userId"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/users/{userId}",
+        "definition": {
+          "entityName": "User",
+          "schema": {
+            "$ref": "#/backend/entities/User"
+          },
+          "description": "Stores user profiles. Each user can only read/write their own document.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier for the user."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/posts/{postId}",
+        "definition": {
+          "entityName": "Post",
+          "schema": {
+            "$ref": "#/backend/entities/Post"
+          },
+          "description": "Stores all posts. Includes 'authorId' to allow querying posts by a specific user.",
+          "params": [
+            {
+              "name": "postId",
+              "description": "The unique identifier for the post."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/posts/{postId}/volunteers/{volunteerId}",
+        "definition": {
+          "entityName": "Volunteer",
+          "schema": {
+            "$ref": "#/backend/entities/Volunteer"
+          },
+          "description": "Stores volunteers for each post. Authorization is based on the 'userId' field within each document.",
+          "params": [
+            {
+              "name": "postId",
+              "description": "The unique identifier for the post."
+            },
+            {
+              "name": "volunteerId",
+              "description": "The unique identifier for the volunteer."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/posts/{postId}/upvotes/{userId}",
+        "definition": {
+          "entityName": "Upvote",
+          "schema": {
+            "$ref": "#/backend/entities/Upvote"
+          },
+          "description": "Stores upvotes for each post. Ensures each user can only upvote a post once. The upvote document ID is the user ID.",
+          "params": [
+            {
+              "name": "postId",
+              "description": "The unique identifier for the post."
+            },
+            {
+              "name": "userId",
+              "description": "The unique identifier for the user."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "The Firestore data structure is designed to support the LocalLens application's features, focusing on location-based posts, user interactions, and efficient querying. Key considerations include authorization independence, data segregation, and clear access modeling.\n\n*   **Users Collection:** `/users/{userId}` stores user profiles. This collection utilizes path-based ownership. Each user can read/write their own document.\n*   **Posts Collection:** `/posts/{postId}` stores all posts. The `authorId` field enables querying posts by a specific user. To enable location-based queries and avoid collection group queries which are not scalable, each post includes `latitude` and `longitude`. The structure supports QAPs by enabling efficient querying of posts within a specific radius. We rely on client-side filtering for precise distance but optimize the query to reduce the number of documents read.\n*   **Volunteers Subcollection:** `/posts/{postId}/volunteers/{volunteerId}`. This structure allows easy management of volunteers for each post. Authorization is managed through the `userId` field within each volunteer document, which is validated against `request.auth.uid`.\n*   **Upvotes Subcollection:** `/posts/{postId}/upvotes/{userId}`. This ensures each user can only upvote a post once. The upvote document ID is the user ID, enforcing uniqueness. This structure is optimized for QAPs, as it quickly identifies whether a user has already upvoted a post.\n\n**Authorization Independence:** To ensure authorization independence, data potentially used in security rules is denormalized directly into the documents where it's needed. For example, the `posts` collection contains the `authorId` which allows security rules to validate if a user is the author of a specific post without having to read data from the `users` collection.\n\n**QAPs (Rules are not Filters):** The structure is designed to support secure list operations. By storing all posts in a single collection and using the `authorId` field, we can perform location-based queries efficiently without compromising security. The authorization checks are simplified because they only need to verify the currently authenticated user's ID against the post's `authorId` or validate volunteer/upvote permissions based on the subcollection structures."
+  }
+}

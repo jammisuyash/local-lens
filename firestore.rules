@@ -1,0 +1,157 @@
+/**
+ * LocalLens Firestore Security Rules
+ *
+ * Core Philosophy:
+ * This ruleset establishes a clear security model based on user actions.
+ * User profiles are strictly private and owned by the user. Posts are public for
+ * anyone to read, but can only be created, modified, or deleted by their original
+ * author. User actions on posts, such as volunteering or upvoting, are also
+ * controlled, allowing users to create and delete their own actions but not those
+ * of others.
+ *
+ * Data Structure:
+ * - /users/{userId}: Private user profile data.
+ * - /posts/{postId}: Publicly readable posts.
+ * - /posts/{postId}/volunteers/{volunteerId}: Subcollection for users who volunteer for a post.
+ * - /posts/{postId}/upvotes/{userId}: Subcollection to track upvotes, using the user's ID as the document key to enforce uniqueness.
+ *
+ * Key Security Decisions:
+ * - User Isolation: A user can only access their own document within the `/users` collection. Listing users is disabled for privacy.
+ * - Public Content: The `/posts` collection is readable by anyone, including unauthenticated users, to support a public feed. Writes are strictly controlled by the post's `authorId`.
+ * - Action Ownership: Actions like volunteering or upvoting create documents that are "owned" by the user performing the action. They can create and delete these actions, but not modify them.
+ *
+ * Denormalization for Authorization:
+ * To ensure fast and secure authorization, ownership data is denormalized. The `/posts`
+ * documents contain an `authorId`. The `/volunteers` and `/upvotes` subcollection
+ * documents each contain a `userId`. This avoids costly and slow `get()` calls to other
+ * documents during rule evaluation.
+ */
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ----------------------------------------------------------------------
+    // Helper Functions
+    // ----------------------------------------------------------------------
+
+    /**
+     * Returns true if the user is authenticated.
+     */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /**
+     * Returns true if the authenticated user's UID matches the provided userId.
+     */
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    /**
+     * Returns true if the document being accessed already exists.
+     * Used to protect against updates or deletes on non-existent documents.
+     */
+    function isExistingDoc() {
+      return resource != null;
+    }
+
+    /**
+     * Returns true if the user is the owner of an existing document.
+     * A common check for update and delete operations.
+     */
+    function isExistingOwner(userId) {
+      return isOwner(userId) && isExistingDoc();
+    }
+
+
+    // ----------------------------------------------------------------------
+    // User Profiles
+    // ----------------------------------------------------------------------
+
+    /**
+     * @description
+     *   Manages user profiles. A user can create, read, update, and delete their own
+     *   profile document. Access to other users' profiles is denied, and listing
+     *   all users is disallowed for privacy.
+     * @path /users/{userId}
+     * @allow User 'user123' can (get) their own document at `/users/user123`.
+     * @deny User 'user456' cannot (get) the document at `/users/user123`.
+     * @principle Restricts access to a user's own data tree.
+     */
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && request.resource.data.id == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.id == resource.data.id;
+      allow delete: if isExistingOwner(userId);
+    }
+
+
+    // ----------------------------------------------------------------------
+    // Posts Collection
+    // ----------------------------------------------------------------------
+
+    /**
+     * @description
+     *   Manages posts. All posts are public and can be read by anyone, including
+     *   unauthenticated users. Only authenticated users can create posts, and
+     *   only the original author can update or delete their own post.
+     * @path /posts/{postId}
+     * @allow An unauthenticated user can (get) any post. The author 'user123' can (update) their own post.
+     * @deny A signed-in user 'user456' cannot (delete) a post created by 'user123'.
+     * @principle Implements a "Public Read with Owner-Only Writes" security model.
+     */
+    match /posts/{postId} {
+      allow get: if true;
+      allow list: if true;
+      allow create: if isSignedIn() && request.resource.data.authorId == request.auth.uid;
+      allow update: if isExistingOwner(resource.data.authorId) && request.resource.data.authorId == resource.data.authorId;
+      allow delete: if isExistingOwner(resource.data.authorId);
+
+      // ----------------------------------------------------------------------
+      // Volunteers Subcollection
+      // ----------------------------------------------------------------------
+
+      /**
+       * @description
+       *   Manages volunteers for a specific post. Any authenticated user can create a
+       *   volunteer document for themselves. Only the user who volunteered can delete it.
+       *   The list of volunteers is visible to any signed-in user.
+       * @path /posts/{postId}/volunteers/{volunteerId}
+       * @allow User 'user123' can (create) a volunteer document where the 'userId' field is 'user123'.
+       * @deny User 'user456' cannot (delete) a volunteer document where the 'userId' field is 'user123'.
+       * @principle Enforces ownership over a user's own actions within a public context.
+       */
+      match /volunteers/{volunteerId} {
+        allow get: if isSignedIn();
+        allow list: if isSignedIn();
+        allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid && request.resource.data.postId == postId;
+        allow update: if isExistingOwner(resource.data.userId) && request.resource.data.userId == resource.data.userId && request.resource.data.postId == resource.data.postId;
+        allow delete: if isExistingOwner(resource.data.userId);
+      }
+
+      // ----------------------------------------------------------------------
+      // Upvotes Subcollection
+      // ----------------------------------------------------------------------
+
+      /**
+       * @description
+       *   Manages upvotes for a post. The document ID must be the user's ID, which
+       *   enforces that a user can only upvote a post once. Users can create and
+       *   delete their own upvote, but cannot update it.
+       * @path /posts/{postId}/upvotes/{userId}
+       * @allow User 'user123' can (create) a document at `/posts/somePost/upvotes/user123`.
+       * @deny User 'user456' cannot (create) a document at `/posts/somePost/upvotes/user123`.
+       * @principle Uses path-based ownership to enforce uniqueness and control access.
+       */
+      match /upvotes/{userId} {
+        allow get: if isSignedIn();
+        allow list: if isSignedIn();
+        allow create: if isOwner(userId) && request.resource.data.userId == userId && request.resource.data.postId == postId;
+        allow update: if false;
+        allow delete: if isExistingOwner(userId);
+      }
+    }
+  }
+}
