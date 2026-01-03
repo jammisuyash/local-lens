@@ -18,6 +18,7 @@ import {
   useDoc,
   updateDocumentNonBlocking,
   addDocumentNonBlocking,
+  deleteDocumentNonBlocking,
 } from '@/firebase';
 import {
   doc,
@@ -109,9 +110,10 @@ export default function VolunteerHubPage() {
   const { data: userTeam, isLoading: isUserTeamLoading } = useDoc<Team>(userTeamRef);
   
   const teamMembersQuery = useMemoFirebase(() => {
-    if (!firestore || !userTeam || userTeam.memberIds.length === 0) return null;
+    if (!firestore || !userTeam || !userTeam.memberIds || userTeam.memberIds.length === 0) return null;
     return query(collection(firestore, 'users'), where('id', 'in', userTeam.memberIds));
   }, [firestore, userTeam]);
+
   const { data: teamMembers, isLoading: isLoadingTeamMembers } = useCollection<User>(teamMembersQuery);
 
 
@@ -123,7 +125,7 @@ export default function VolunteerHubPage() {
   }, [user, isUserLoading, router]);
 
   const handleRegister = async () => {
-    if (!user || !firestore || !location) {
+    if (!user || !firestore || !location || !userDocRef) {
       toast({
         variant: 'destructive',
         title: 'Could not register',
@@ -138,7 +140,7 @@ export default function VolunteerHubPage() {
       latitude: location.latitude,
       longitude: location.longitude,
     };
-    setDocumentNonBlocking(userDocRef!, userData, { merge: true });
+    setDocumentNonBlocking(userDocRef, userData, { merge: true });
     toast({
       title: 'Registration Successful!',
       description: "You're now registered as a community volunteer. Thank you!",
@@ -147,7 +149,7 @@ export default function VolunteerHubPage() {
   };
   
   const handleCreateTeam = async () => {
-    if (!user || !firestore || !location || !userProfile || !newTeamName) return;
+    if (!user || !firestore || !location || !userProfile || !newTeamName || !userDocRef) return;
     setIsSubmitting(true);
     
     if (userProfile.teamId) {
@@ -168,7 +170,7 @@ export default function VolunteerHubPage() {
     const newTeamRef = await addDocumentNonBlocking(collection(firestore, 'teams'), newTeamData);
     
     if (newTeamRef) {
-        setDocumentNonBlocking(userDocRef!, { teamId: newTeamRef.id }, { merge: true });
+        setDocumentNonBlocking(userDocRef, { teamId: newTeamRef.id }, { merge: true });
         toast({ title: 'Team Created!', description: `Your new team "${newTeamName}" is ready.` });
     }
     
@@ -205,6 +207,12 @@ export default function VolunteerHubPage() {
     batch.update(userDocRef, { teamId: null });
 
     await batch.commit();
+    
+    // If the team is empty after leaving, delete the team document.
+    if (userTeam.memberIds.length === 1) {
+        deleteDocumentNonBlocking(teamRef);
+    }
+    
     toast({ title: 'You have left the team.' });
   }
 
@@ -475,3 +483,4 @@ export default function VolunteerHubPage() {
   );
 }
 
+    
