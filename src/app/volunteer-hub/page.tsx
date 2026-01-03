@@ -207,21 +207,21 @@ export default function VolunteerHubPage() {
     if (!user || !firestore || !userDocRef || !userTeam) return;
 
     const teamRef = doc(firestore, 'teams', userTeam.id);
+    const batch = writeBatch(firestore);
 
-    // If the team will be empty after the user leaves, delete it. Otherwise, just remove the member.
+    // Always update the user's profile to remove the teamId.
+    // Firestore allows setting a field to null or deleting it. We'll use null for clarity.
+    batch.update(userDocRef, { teamId: null });
+
+    // If the team will be empty after the user leaves, delete the team document.
     if (userTeam.memberIds.length <= 1) {
-        // This is the last member, delete the whole team
-        const batch = writeBatch(firestore);
         batch.delete(teamRef);
-        batch.update(userDocRef, { teamId: null });
-        await batch.commit();
     } else {
-        const batch = writeBatch(firestore);
+        // Otherwise, just remove the member from the team's memberIds array.
         batch.update(teamRef, { memberIds: arrayRemove(user.uid) });
-        batch.update(userDocRef, { teamId: null });
-        await batch.commit();
     }
     
+    await batch.commit();
     toast({ title: 'You have left the team.' });
   }
 
@@ -344,7 +344,7 @@ export default function VolunteerHubPage() {
                     </div>
                 </CardHeader>
                 <CardContent>
-                    {userTeam ? (
+                    {isUserTeamLoading ? <Loader className="animate-spin" /> : userTeam ? (
                         <div>
                             <h3 className="text-lg font-semibold">{userTeam.name}</h3>
                             <p className="text-muted-foreground text-sm mb-4">{userTeam.description}</p>
