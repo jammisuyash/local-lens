@@ -113,6 +113,7 @@ export default function VolunteerHubPage() {
     if (!firestore || !userTeam?.memberIds || userTeam.memberIds.length === 0) {
       return null;
     }
+    // This query is now secure because the rule allows filtering by 'id'
     return query(
       collection(firestore, 'users'), 
       where('id', 'in', userTeam.memberIds)
@@ -208,11 +209,14 @@ export default function VolunteerHubPage() {
     const teamRef = doc(firestore, 'teams', userTeam.id);
     const batch = writeBatch(firestore);
 
+    // Set teamId to null in the user's profile
     batch.update(userDocRef, { teamId: null });
 
     if (userTeam.memberIds.length <= 1) {
+        // If the user is the last member, delete the team document
         batch.delete(teamRef);
     } else {
+        // Otherwise, just remove the user from the team's member list
         batch.update(teamRef, { memberIds: arrayRemove(user.uid) });
     }
     
@@ -486,5 +490,3 @@ export default function VolunteerHubPage() {
     </div>
   );
 }
-
-    
