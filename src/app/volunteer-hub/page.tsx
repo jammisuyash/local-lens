@@ -1,5 +1,3 @@
-
-
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -112,12 +110,15 @@ export default function VolunteerHubPage() {
   const { data: userTeam, isLoading: isUserTeamLoading } = useDoc<Team>(userTeamRef);
   
   const teamMembersQuery = useMemoFirebase(() => {
-    // Definitive fix: Ensure memberIds is a non-empty array before creating the query.
     if (!firestore || !userTeam?.memberIds || userTeam.memberIds.length === 0) {
       return null;
     }
-    // The 'in' query requires a non-empty array. This guard prevents the internal error.
-    return query(collection(firestore, 'users'), where('id', 'in', userTeam.memberIds), where('isVolunteer', '==', true));
+    // This query now includes the 'isVolunteer' clause to satisfy security rules.
+    return query(
+      collection(firestore, 'users'), 
+      where('id', 'in', userTeam.memberIds),
+      where('isVolunteer', '==', true)
+    );
   }, [firestore, userTeam]);
 
   const { data: teamMembers, isLoading: isLoadingTeamMembers } = useCollection<User>(teamMembersQuery);
@@ -209,15 +210,11 @@ export default function VolunteerHubPage() {
     const teamRef = doc(firestore, 'teams', userTeam.id);
     const batch = writeBatch(firestore);
 
-    // Always update the user's profile to remove the teamId.
-    // Firestore allows setting a field to null or deleting it. We'll use null for clarity.
     batch.update(userDocRef, { teamId: null });
 
-    // If the team will be empty after the user leaves, delete the team document.
     if (userTeam.memberIds.length <= 1) {
         batch.delete(teamRef);
     } else {
-        // Otherwise, just remove the member from the team's memberIds array.
         batch.update(teamRef, { memberIds: arrayRemove(user.uid) });
     }
     
