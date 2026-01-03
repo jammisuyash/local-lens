@@ -30,6 +30,10 @@
         "longitude": {
           "type": "number",
           "description": "User's last known longitude."
+        },
+        "isVolunteer": {
+          "type": "boolean",
+          "description": "Indicates if the user is a registered volunteer."
         }
       },
       "required": [

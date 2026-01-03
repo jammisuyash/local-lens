@@ -39,6 +39,9 @@ export interface User {
   name?: string;
   email?: string;
   avatarUrl?: string;
+  latitude?: number;
+  longitude?: number;
+  isVolunteer?: boolean;
 }
 
 

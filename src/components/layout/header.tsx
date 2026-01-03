@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Logo } from '@/components/icons';
-import { PlusCircle, LogOut, User as UserIcon } from 'lucide-react';
+import { PlusCircle, LogOut, User as UserIcon, HandHeart } from 'lucide-react';
 import { useAuth, useUser, useDoc, useMemoFirebase, useFirestore } from '@/firebase';
 import { signOut } from 'firebase/auth';
 import { useRouter } from 'next/navigation';
@@ -94,6 +94,10 @@ export default function Header() {
                         <DropdownMenuItem onClick={() => router.push('/complete-profile')}>
                           <UserIcon className="mr-2 h-4 w-4" />
                           <span>Profile</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => router.push('/volunteer-hub')}>
+                          <HandHeart className="mr-2 h-4 w-4" />
+                          <span>Volunteer Hub</span>
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem onClick={handleLogout}>
