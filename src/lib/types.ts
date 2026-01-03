@@ -34,8 +34,10 @@ export interface PostWithDistance extends Post {
 
 export interface User {
   id: string;
-  name: string;
-  avatarUrl: string;
+  name?: string;
+  email?: string;
+  avatarUrl?: string;
 }
+
 
 export type SortType = 'priority' | 'latest' | 'upvotes' | 'distance';
