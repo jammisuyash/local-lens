@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -112,7 +113,7 @@ export default function VolunteerHubPage() {
   
   const teamMembersQuery = useMemoFirebase(() => {
     if (!firestore || !userTeam || !userTeam.memberIds || userTeam.memberIds.length === 0) return null;
-    return query(collection(firestore, 'users'), where('id', 'in', userTeam.memberIds));
+    return query(collection(firestore, 'users'), where('id', 'in', userTeam.memberIds), where('isVolunteer', '==', true));
   }, [firestore, userTeam]);
 
   const { data: teamMembers, isLoading: isLoadingTeamMembers } = useCollection<User>(teamMembersQuery);
@@ -486,6 +487,8 @@ export default function VolunteerHubPage() {
     </div>
   );
 }
+
+    
 
     
 
