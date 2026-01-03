@@ -102,7 +102,7 @@ service cloud.firestore {
      * @principle Implements a secure query pattern by enforcing a filter on list operations.
      */
     match /users/{document=**} {
-        allow list: if isSignedIn() && request.query.where.isVolunteer == true;
+      allow list: if isSignedIn() && request.query.where.isVolunteer == true;
     }
 
 

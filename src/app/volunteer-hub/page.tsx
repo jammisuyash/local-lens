@@ -72,7 +72,7 @@ export default function VolunteerHubPage() {
   
   const volunteersWithDistance = useMemo(() => {
     if (!volunteers) return [];
-    if (!location) return volunteers;
+    if (!location) return volunteers as VolunteerWithDistance[];
     return volunteers
       .map(v => ({
         ...v,
