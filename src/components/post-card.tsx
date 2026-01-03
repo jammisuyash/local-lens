@@ -150,7 +150,7 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
             new FirestorePermissionError({
                 path: upvoteRef.path,
                 operation: isUpvoted ? 'delete' : 'create',
-                requestResourceData: isUpvoted ? undefined : { userId: user.uid, postId: post.id },
+                requestResourceData: isUpvoted ? undefined : { userId: user.uid, postId: post.id, timestamp: serverTimestamp() },
             })
         )
     });
