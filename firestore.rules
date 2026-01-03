@@ -78,6 +78,15 @@ service cloud.firestore {
 
     /**
      * @description
+     *   Rules for the /users collection.
+     *   - Listing users is only allowed when querying for volunteers.
+     */
+    match /users/{document=**} {
+      allow list: if isSignedIn() && request.query.where.isVolunteer == true;
+    }
+    
+    /**
+     * @description
      *   Manages user profiles. A user can create, read, update, and delete their own
      *   profile document. Access to other users' profiles is denied, and listing
      *   all users is disallowed for privacy.
@@ -88,7 +97,6 @@ service cloud.firestore {
      */
     match /users/{userId} {
       allow get: if isSignedIn();
-      allow list: if isSignedIn() && request.query.where.isVolunteer == true;
       allow create: if isOwner(userId) && request.resource.data.id == userId;
       allow update: if isExistingOwner(userId) && request.resource.data.id == resource.data.id;
       allow delete: if isExistingOwner(userId);
