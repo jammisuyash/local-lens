@@ -18,6 +18,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
+import { useEffect } from 'react';
 
 
 export default function Header() {
@@ -31,7 +32,13 @@ export default function Header() {
     return doc(firestore, 'users', user.uid);
   }, [user, firestore]);
 
-  const { data: userProfile } = useDoc<User>(userProfileRef);
+  const { data: userProfile, isLoading: isProfileLoading } = useDoc<User>(userProfileRef);
+
+  useEffect(() => {
+    if (!isUserLoading && user && !isProfileLoading && !userProfile?.name) {
+      router.push('/complete-profile');
+    }
+  }, [user, isUserLoading, userProfile, isProfileLoading, router]);
 
   const handleLogout = async () => {
     if(!auth) return;
