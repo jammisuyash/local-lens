@@ -206,7 +206,7 @@ export default function VolunteerHubPage() {
 
   const handleLeaveTeam = async () => {
     if (!user || !firestore || !userDocRef || !userTeam) return;
-
+    
     const teamRef = doc(firestore, 'teams', userTeam.id);
     const batch = writeBatch(firestore);
 
