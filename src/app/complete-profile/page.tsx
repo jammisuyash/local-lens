@@ -16,7 +16,7 @@ import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useRouter } from 'next/navigation';
-import { Loader, MapPin, Upload, FileCheck } from 'lucide-react';
+import { Loader, MapPin, Upload, FileCheck, Mail } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useFirestore, useUser, setDocumentNonBlocking, useDoc, useMemoFirebase } from '@/firebase';
 import { doc } from 'firebase/firestore';
@@ -187,6 +187,14 @@ export default function CompleteProfilePage() {
                   </FormItem>
                 )}
               />
+
+              <FormItem>
+                  <FormLabel>Email</FormLabel>
+                  <div className="relative">
+                      <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                      <Input value={user?.email || ''} disabled className="pl-9" />
+                  </div>
+              </FormItem>
 
               <FormField
                 control={form.control}
