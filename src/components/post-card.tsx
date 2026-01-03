@@ -30,7 +30,7 @@ import type { PostWithDistance, Category } from '@/lib/types';
 import { formatDistanceToNow } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
-import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
+import { useUser, useFirestore, useDoc, useMemoFirebase, errorEmitter, FirestorePermissionError } from '@/firebase';
 import { doc, runTransaction, serverTimestamp, collection } from 'firebase/firestore';
 
 interface PostCardProps {
@@ -63,90 +63,94 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
   const { user } = useUser();
   const firestore = useFirestore();
 
-  const authorRef = useMemoFirebase(() => user ? doc(firestore, 'users', post.authorId) : null, [firestore, post.authorId]);
+  const authorRef = useMemoFirebase(() => firestore ? doc(firestore, 'users', post.authorId) : null, [firestore, post.authorId]);
   const { data: author } = useDoc(authorRef);
   
-  const upvoteRef = useMemoFirebase(() => user ? doc(firestore, 'posts', post.id, 'upvotes', user.uid) : null, [firestore, post.id, user]);
+  const upvoteRef = useMemoFirebase(() => user && firestore ? doc(firestore, 'posts', post.id, 'upvotes', user.uid) : null, [firestore, post.id, user]);
   const { data: upvote } = useDoc(upvoteRef);
   
-  const volunteerRef = useMemoFirebase(() => user ? doc(firestore, 'posts', post.id, 'volunteers', user.uid) : null, [firestore, post.id, user]);
+  const volunteerRef = useMemoFirebase(() => user && firestore ? doc(firestore, 'posts', post.id, 'volunteers', user.uid) : null, [firestore, post.id, user]);
   const { data: volunteer } = useDoc(volunteerRef);
 
   const isUpvoted = !!upvote;
   const isVolunteered = !!volunteer;
 
   const handleUpvote = async () => {
-    if (!user || !upvoteRef) return;
-    try {
-        await runTransaction(firestore, async (transaction) => {
-            const postRef = doc(firestore, 'posts', post.id);
-            const postDoc = await transaction.get(postRef);
+    if (!user || !upvoteRef || !firestore) return;
+    
+    runTransaction(firestore, async (transaction) => {
+        const postRef = doc(firestore, 'posts', post.id);
+        const postDoc = await transaction.get(postRef);
 
-            if (!postDoc.exists()) {
-                throw "Post does not exist!";
+        if (!postDoc.exists()) {
+            throw "Post does not exist!";
+        }
+
+        const newUpvoteCount = postDoc.data().upvotes + (isUpvoted ? -1 : 1);
+        transaction.update(postRef, { upvotes: newUpvoteCount });
+
+        if (isUpvoted) {
+            transaction.delete(upvoteRef);
+        } else {
+            const upvoteData = { userId: user.uid, postId: post.id, timestamp: serverTimestamp() };
+            transaction.set(upvoteRef, upvoteData);
+            if(isVolunteered && volunteerRef) {
+                transaction.delete(volunteerRef);
+                const newVolunteerCount = postDoc.data().volunteers - 1;
+                transaction.update(postRef, { volunteers: newVolunteerCount });
             }
-
-            const newUpvoteCount = postDoc.data().upvotes + (isUpvoted ? -1 : 1);
-            transaction.update(postRef, { upvotes: newUpvoteCount });
-
-            if (isUpvoted) {
-                transaction.delete(upvoteRef);
-            } else {
-                transaction.set(upvoteRef, { userId: user.uid, timestamp: serverTimestamp() });
-                if(isVolunteered && volunteerRef) {
-                    transaction.delete(volunteerRef);
-                    const newVolunteerCount = postDoc.data().volunteers - 1;
-                    transaction.update(postRef, { volunteers: newVolunteerCount });
-                }
-            }
-        });
-    } catch (e) {
-        console.error("Upvote transaction failed: ", e);
-        toast({
-            variant: "destructive",
-            title: "Error",
-            description: "Could not process your upvote. Please try again.",
-        });
-    }
+        }
+    }).catch((error) => {
+        errorEmitter.emit(
+            'permission-error',
+            new FirestorePermissionError({
+                path: upvoteRef.path,
+                operation: isUpvoted ? 'delete' : 'create',
+                requestResourceData: { userId: user.uid, postId: post.id }
+            })
+        )
+    });
   };
 
   const handleVolunteer = async () => {
-    if (!user || !volunteerRef) return;
-    try {
-        await runTransaction(firestore, async (transaction) => {
-            const postRef = doc(firestore, 'posts', post.id);
-            const postDoc = await transaction.get(postRef);
+    if (!user || !volunteerRef || !firestore) return;
 
-            if (!postDoc.exists()) {
-                throw "Post does not exist!";
+    runTransaction(firestore, async (transaction) => {
+        const postRef = doc(firestore, 'posts', post.id);
+        const postDoc = await transaction.get(postRef);
+
+        if (!postDoc.exists()) {
+            throw "Post does not exist!";
+        }
+
+        const newVolunteerCount = postDoc.data().volunteers + (isVolunteered ? -1 : 1);
+        transaction.update(postRef, { volunteers: newVolunteerCount });
+
+        if (isVolunteered) {
+            transaction.delete(volunteerRef);
+        } else {
+            const volunteerData = { userId: user.uid, postId: post.id };
+            transaction.set(volunteerRef, volunteerData);
+             if(isUpvoted && upvoteRef) {
+                transaction.delete(upvoteRef);
+                const newUpvoteCount = postDoc.data().upvotes - 1;
+                transaction.update(postRef, { upvotes: newUpvoteCount });
             }
-
-            const newVolunteerCount = postDoc.data().volunteers + (isVolunteered ? -1 : 1);
-            transaction.update(postRef, { volunteers: newVolunteerCount });
-
-            if (isVolunteered) {
-                transaction.delete(volunteerRef);
-            } else {
-                transaction.set(volunteerRef, { userId: user.uid, postId: post.id });
-                 if(isUpvoted && upvoteRef) {
-                    transaction.delete(upvoteRef);
-                    const newUpvoteCount = postDoc.data().upvotes - 1;
-                    transaction.update(postRef, { upvotes: newUpvoteCount });
-                }
-                toast({
-                    title: "Thank you for volunteering!",
-                    description: "Your help makes the community better.",
-                });
-            }
-        });
-    } catch (e) {
-        console.error("Volunteer transaction failed: ", e);
-        toast({
-            variant: "destructive",
-            title: "Error",
-            description: "Could not process your volunteer action. Please try again.",
-        });
-    }
+            toast({
+                title: "Thank you for volunteering!",
+                description: "Your help makes the community better.",
+            });
+        }
+    }).catch((error) => {
+        errorEmitter.emit(
+            'permission-error',
+            new FirestorePermissionError({
+                path: volunteerRef.path,
+                operation: isVolunteered ? 'delete' : 'create',
+                requestResourceData: { userId: user.uid, postId: post.id }
+            })
+        )
+    });
   };
 
   const urgencyClass = post.urgency === 'high' ? 'border-destructive border-2 animate-pulse-border' : '';
@@ -162,7 +166,7 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
         <div className="flex-1">
           <p className="font-semibold">{author?.name || 'Anonymous'}</p>
           <p className="text-xs text-muted-foreground">
-            {formatDistanceToNow(post.timestamp, { addSuffix: true })}
+            {post.timestamp ? formatDistanceToNow(post.timestamp, { addSuffix: true }) : 'Just now'}
           </p>
         </div>
         <Badge variant="outline" className={cn("flex items-center gap-2", categoryColors[post.category])}>

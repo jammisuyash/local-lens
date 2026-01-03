@@ -40,7 +40,7 @@ export default function Home(): ReactElement {
     
     const processedPosts = allPosts.map(post => {
       // Ensure timestamp is a JS Date object
-      const timestamp = post.timestamp instanceof Timestamp ? post.timestamp.toDate() : post.timestamp;
+      const timestamp = post.timestamp instanceof Timestamp ? post.timestamp.toDate() : new Date(post.timestamp);
       return {
         ...post,
         timestamp,
