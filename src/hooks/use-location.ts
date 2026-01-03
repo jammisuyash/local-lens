@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 
 interface Location {
   latitude: number;
@@ -30,21 +30,24 @@ export function useLocation() {
   };
 
   const getLocation = useCallback(() => {
-    if (!navigator.geolocation) {
-      setError({ code: 0, message: 'Geolocation is not supported by your browser.' });
-      return;
-    }
-    
-    // Clear previous state
-    setLocation(null);
-    setError(null);
+    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+      // Clear previous state
+      setLocation(null);
+      setError(null);
 
-    navigator.geolocation.getCurrentPosition(handleSuccess, handleError, {
-      enableHighAccuracy: true,
-      timeout: 10000,
-      maximumAge: 0,
-    });
+      navigator.geolocation.getCurrentPosition(handleSuccess, handleError, {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 0,
+      });
+    } else {
+      setError({ code: 0, message: 'Geolocation is not supported by your browser.' });
+    }
   }, []);
+
+  useEffect(() => {
+    getLocation();
+  }, [getLocation]);
 
   return { location, error, getLocation };
 }

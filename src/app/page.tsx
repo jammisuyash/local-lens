@@ -27,7 +27,7 @@ export default function Home(): ReactElement {
   
   const firestore = useFirestore();
 
-  const postsRef = useMemoFirebase(() => collection(firestore, 'posts'), [firestore]);
+  const postsRef = useMemoFirebase(() => firestore ? collection(firestore, 'posts') : null, [firestore]);
   const postsQuery = useMemoFirebase(() => {
     if (!postsRef) return null;
     return query(postsRef, orderBy('timestamp', 'desc'), limit(GLOBAL_FEED_POST_LIMIT));
@@ -84,8 +84,7 @@ export default function Home(): ReactElement {
 
   useEffect(() => {
     setIsClient(true);
-    getLocation();
-  }, [getLocation]);
+  }, []);
 
   useEffect(() => {
     if (location) {
@@ -128,7 +127,7 @@ export default function Home(): ReactElement {
     );
   }
 
-  if (!location && !locationError) {
+  if (!location && !locationError && !allPosts) {
     return (
       <div className="flex h-[calc(100vh-10rem)] flex-col items-center justify-center gap-4 text-center">
         <Loader className="h-12 w-12 animate-spin text-primary" />
