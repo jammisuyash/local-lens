@@ -32,6 +32,7 @@ import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { useUser, useFirestore, useDoc, useMemoFirebase, errorEmitter, FirestorePermissionError } from '@/firebase';
 import { doc, runTransaction, serverTimestamp, collection } from 'firebase/firestore';
+import { useLocation } from '@/hooks/use-location';
 
 interface PostCardProps {
   post: PostWithDistance;
@@ -62,6 +63,7 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
   const { toast } = useToast();
   const { user } = useUser();
   const firestore = useFirestore();
+  const { location } = useLocation();
 
   const authorRef = useMemoFirebase(() => {
     if (!firestore || !post.authorId) return null;
@@ -118,6 +120,14 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
 
   const handleVolunteer = async () => {
     if (!user || !volunteerRef || !firestore) return;
+    if (!location) {
+      toast({
+        variant: 'destructive',
+        title: 'Location not found',
+        description: 'We could not determine your location. Please enable location services.',
+      });
+      return;
+    }
 
     runTransaction(firestore, async (transaction) => {
         const postRef = doc(firestore, 'posts', post.id);
@@ -133,7 +143,12 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
         if (isVolunteered) {
             transaction.delete(volunteerRef);
         } else {
-            const volunteerData = { userId: user.uid, postId: post.id };
+            const volunteerData = { 
+              userId: user.uid, 
+              postId: post.id,
+              latitude: location.latitude,
+              longitude: location.longitude,
+            };
             transaction.set(volunteerRef, volunteerData);
              if(isUpvoted && upvoteRef) {
                 transaction.delete(upvoteRef);

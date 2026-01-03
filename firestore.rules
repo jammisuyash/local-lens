@@ -126,7 +126,7 @@ service cloud.firestore {
       match /volunteers/{volunteerId} {
         allow get: if isSignedIn();
         allow list: if isSignedIn();
-        allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid && request.resource.data.postId == postId;
+        allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid && request.resource.data.postId == postId && request.resource.data.latitude is number && request.resource.data.longitude is number;
         allow update: if false;
         allow delete: if isExistingOwner(resource.data.userId);
       }

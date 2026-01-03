@@ -111,6 +111,14 @@
         "userId": {
           "type": "string",
           "description": "Reference to User. (Relationship: User 1:N Volunteer)"
+        },
+        "latitude": {
+            "type": "number",
+            "description": "Volunteer's latitude at the time of volunteering."
+        },
+        "longitude": {
+            "type": "number",
+            "description": "Volunteer's longitude at the time of volunteering."
         }
       },
       "required": [
