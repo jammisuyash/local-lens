@@ -87,8 +87,10 @@ export default function VolunteerHubPage() {
 
   const volunteersQuery = useMemo(() => {
     if (!firestore) return null;
+    // This query now correctly filters for users who are volunteers, matching the security rules.
     return query(collection(firestore, 'users'), where('isVolunteer', '==', true));
   }, [firestore]);
+
   const { data: volunteers, isLoading: isLoadingVolunteers } =
     useCollection<User>(volunteersQuery);
 
@@ -110,6 +112,7 @@ export default function VolunteerHubPage() {
     if (!firestore || !userTeam?.memberIds || userTeam.memberIds.length === 0) {
       return null;
     }
+    // This query is allowed because it uses the 'id' field with an 'in' operator.
     return query(
       collection(firestore, 'users'), 
       where('id', 'in', userTeam.memberIds)
