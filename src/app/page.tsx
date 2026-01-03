@@ -69,7 +69,7 @@ export default function Home(): ReactElement {
 
   if (!isClient) {
     return (
-      <div className="container mx-auto max-w-4xl p-4">
+      <div className="container mx-auto max-w-lg p-4">
         <div className="my-6">
           <Skeleton className="h-10 w-64" />
         </div>
@@ -117,11 +117,11 @@ export default function Home(): ReactElement {
   }
 
   return (
-    <div className="container mx-auto max-w-4xl p-4">
+    <div className="container mx-auto max-w-lg p-4">
       <FeedControls sortType={sortType} onSortChange={setSortType} />
 
       {sortedPosts.length > 0 ? (
-        <div className="grid gap-6 sm:grid-cols-2">
+        <div className="grid gap-6 sm:grid-cols-1">
           {sortedPosts.map((post) => (
             <PostCard key={post.id} post={post} />
           ))}

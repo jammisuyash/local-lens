@@ -73,7 +73,7 @@ export default function CreatePostPage() {
   }
 
   return (
-    <div className="container mx-auto max-w-2xl py-10">
+    <div className="container mx-auto max-w-lg py-10">
       <Card>
         <CardHeader>
           <CardTitle className="font-headline text-2xl">Create a New Post</CardTitle>
