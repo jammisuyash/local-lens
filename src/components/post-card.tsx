@@ -120,6 +120,8 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
 
   const handleUpvote = async () => {
     if (!user || !upvoteRef || !firestore) return;
+
+    const upvoteData = { userId: user.uid, postId: post.id, timestamp: serverTimestamp() };
     
     runTransaction(firestore, async (transaction) => {
         const postRef = doc(firestore, 'posts', post.id);
@@ -135,7 +137,6 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
         if (isUpvoted) {
             transaction.delete(upvoteRef);
         } else {
-            const upvoteData = { userId: user.uid, postId: post.id, timestamp: serverTimestamp() };
             transaction.set(upvoteRef, upvoteData);
             if(isVolunteered && volunteerRef) {
                 transaction.delete(volunteerRef);
@@ -144,13 +145,12 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
             }
         }
     }).catch((error) => {
-        const upvoteData = { userId: user.uid, postId: post.id, timestamp: serverTimestamp() };
         errorEmitter.emit(
             'permission-error',
             new FirestorePermissionError({
                 path: upvoteRef.path,
                 operation: isUpvoted ? 'delete' : 'create',
-                requestResourceData: isUpvoted ? undefined : upvoteData,
+                requestResourceData: isUpvoted ? undefined : { userId: user.uid, postId: post.id },
             })
         )
     });

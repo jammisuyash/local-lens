@@ -161,7 +161,7 @@ service cloud.firestore {
       match /upvotes/{userId} {
         allow get: if isSignedIn();
         allow list: if isSignedIn();
-        allow create: if isOwner(userId) && request.resource.data.userId == userId && request.resource.data.postId == postId;
+        allow create: if isOwner(userId) && request.resource.data.userId == userId && request.resource.data.postId == postId && request.resource.data.timestamp == request.time;
         allow update: if false;
         allow delete: if isExistingOwner(userId);
       }
