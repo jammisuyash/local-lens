@@ -24,6 +24,7 @@ import {
   CalendarDays,
   Newspaper,
   AlertTriangle,
+  Globe,
 } from 'lucide-react';
 import type { PostWithDistance, Category } from '@/lib/types';
 import { mockUsers } from '@/lib/data';
@@ -33,6 +34,7 @@ import { useToast } from '@/hooks/use-toast';
 
 interface PostCardProps {
   post: PostWithDistance;
+  isGlobalFeed?: boolean;
 }
 
 const categoryIcons: Record<Category, React.ReactNode> = {
@@ -55,7 +57,7 @@ const categoryColors: Record<Category, string> = {
     Other: 'bg-gray-100 text-gray-800 border-gray-300 dark:bg-gray-700/50 dark:text-gray-300 dark:border-gray-600',
 };
 
-export default function PostCard({ post }: PostCardProps) {
+export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
   const [upvotes, setUpvotes] = useState(post.upvotes);
   const [volunteers, setVolunteers] = useState(post.volunteers);
   const [isUpvoted, setIsUpvoted] = useState(false);
@@ -134,8 +136,17 @@ export default function PostCard({ post }: PostCardProps) {
       <CardFooter className="flex flex-col items-start gap-4 bg-muted/50 p-4">
         <div className="flex w-full items-center justify-between text-sm text-muted-foreground">
             <div className="flex items-center gap-1">
-                <MapPin className="h-4 w-4 text-primary" />
-                <span>{post.distance.toFixed(1)} km away</span>
+                {isGlobalFeed ? (
+                    <>
+                        <Globe className="h-4 w-4 text-primary" />
+                        <span>Global</span>
+                    </>
+                ) : (
+                    <>
+                        <MapPin className="h-4 w-4 text-primary" />
+                        <span>{post.distance.toFixed(1)} km away</span>
+                    </>
+                )}
             </div>
         </div>
         <div className="grid w-full grid-cols-2 gap-2">

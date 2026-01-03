@@ -23,12 +23,15 @@ export default function Home(): ReactElement {
   const [posts, setPosts] = useState<PostWithDistance[]>([]);
   const [sortType, setSortType] = useState<SortType>('priority');
   const [isClient, setIsClient] = useState(false);
+  const [feedType, setFeedType] = useState<'nearby' | 'global'>('nearby');
 
   const loadPosts = useCallback(() => {
     const storedPosts = localStorage.getItem('mockPosts');
     if (storedPosts) {
-      // Need to convert timestamp strings back to Date objects
-      const parsedPosts = JSON.parse(storedPosts).map((p: any) => ({...p, timestamp: new Date(p.timestamp)}));
+      const parsedPosts = JSON.parse(storedPosts).map((p: any) => ({
+        ...p,
+        timestamp: new Date(p.timestamp),
+      }));
       setAllPosts(parsedPosts);
     } else {
       setAllPosts(defaultMockPosts);
@@ -42,9 +45,9 @@ export default function Home(): ReactElement {
     getLocation();
   }, [loadPosts, getLocation]);
 
-
   useEffect(() => {
     if (location && allPosts.length > 0) {
+      setFeedType('nearby');
       const postsWithDistance = allPosts.map((post) => {
         const distance = calculateDistance(
           location.latitude,
@@ -60,12 +63,20 @@ export default function Home(): ReactElement {
       );
 
       setPosts(nearbyPosts);
+    } else if (allPosts.length > 0) {
+      // Fallback to global feed if location is not available
+      setFeedType('global');
+      const postsWithDistance = allPosts.map((post) => ({ ...post, distance: -1 }));
+      setPosts(postsWithDistance);
     }
-  }, [location, allPosts]);
+  }, [location, allPosts, locationError]);
 
   const sortedPosts = useMemo(() => {
     let sorted = [...posts];
-    switch (sortType) {
+    // Disable distance sort for global feed
+    const currentSortType = feedType === 'global' && sortType === 'distance' ? 'priority' : sortType;
+
+    switch (currentSortType) {
       case 'latest':
         sorted.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
         break;
@@ -73,7 +84,9 @@ export default function Home(): ReactElement {
         sorted.sort((a, b) => b.upvotes - a.upvotes);
         break;
       case 'distance':
-        sorted.sort((a, b) => a.distance - b.distance);
+        if (feedType === 'nearby') {
+            sorted.sort((a, b) => a.distance - b.distance);
+        }
         break;
       case 'priority':
       default:
@@ -81,7 +94,7 @@ export default function Home(): ReactElement {
         break;
     }
     return sorted;
-  }, [posts, sortType]);
+  }, [posts, sortType, feedType]);
 
   if (!isClient) {
     return (
@@ -102,31 +115,13 @@ export default function Home(): ReactElement {
     );
   }
 
-  if (locationError) {
-    return (
-      <div className="container mx-auto flex h-[calc(100vh-10rem)] max-w-lg items-center p-4">
-        <Alert variant="destructive">
-          <AlertCircle className="h-4 w-4" />
-          <AlertTitle>Location Access Denied</AlertTitle>
-          <AlertDescription>
-            LocalLens needs your location to show nearby posts. Please enable location
-            services in your browser settings and refresh the page.
-            <Button variant="secondary" size="sm" onClick={getLocation} className="mt-4">
-              Retry
-            </Button>
-          </AlertDescription>
-        </Alert>
-      </div>
-    );
-  }
-
-  if (!location) {
+  if (!location && !locationError && isClient) {
     return (
       <div className="flex h-[calc(100vh-10rem)] flex-col items-center justify-center gap-4 text-center">
         <Loader className="h-12 w-12 animate-spin text-primary" />
-        <h2 className="text-xl font-semibold">Finding your location...</h2>
+        <h2 className="text-xl font-semibold">Finding what's happening...</h2>
         <p className="text-muted-foreground">
-          We need your location to find what's happening around you.
+          Getting your location to find posts around you.
         </p>
       </div>
     );
@@ -134,12 +129,24 @@ export default function Home(): ReactElement {
 
   return (
     <div className="container mx-auto max-w-lg p-4">
-      <FeedControls sortType={sortType} onSortChange={setSortType} />
+        {locationError && (
+             <Alert variant="destructive" className="mb-6">
+             <AlertCircle className="h-4 w-4" />
+             <AlertTitle>Showing Global Feed</AlertTitle>
+             <AlertDescription>
+               Could not get your location. Please enable location services to see nearby posts.
+               <Button variant="secondary" size="sm" onClick={getLocation} className="mt-2 ml-2">
+                 Retry
+               </Button>
+             </AlertDescription>
+           </Alert>
+        )}
+      <FeedControls sortType={sortType} onSortChange={setSortType} isGlobalFeed={feedType === 'global'} />
 
       {sortedPosts.length > 0 ? (
         <div className="grid gap-6 sm:grid-cols-1">
           {sortedPosts.map((post) => (
-            <PostCard key={post.id} post={post} />
+            <PostCard key={post.id} post={post} isGlobalFeed={feedType === 'global'} />
           ))}
         </div>
       ) : (
