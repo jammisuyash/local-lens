@@ -107,12 +107,13 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
             }
         }
     }).catch((error) => {
+        const upvoteData = { userId: user.uid, postId: post.id, timestamp: serverTimestamp() };
         errorEmitter.emit(
             'permission-error',
             new FirestorePermissionError({
                 path: upvoteRef.path,
                 operation: isUpvoted ? 'delete' : 'create',
-                requestResourceData: { userId: user.uid, postId: post.id }
+                requestResourceData: isUpvoted ? undefined : upvoteData,
             })
         )
     });
@@ -128,6 +129,13 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
       });
       return;
     }
+    
+    const volunteerData = { 
+      userId: user.uid, 
+      postId: post.id,
+      latitude: location.latitude,
+      longitude: location.longitude,
+    };
 
     runTransaction(firestore, async (transaction) => {
         const postRef = doc(firestore, 'posts', post.id);
@@ -143,12 +151,6 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
         if (isVolunteered) {
             transaction.delete(volunteerRef);
         } else {
-            const volunteerData = { 
-              userId: user.uid, 
-              postId: post.id,
-              latitude: location.latitude,
-              longitude: location.longitude,
-            };
             transaction.set(volunteerRef, volunteerData);
              if(isUpvoted && upvoteRef) {
                 transaction.delete(upvoteRef);
@@ -166,7 +168,7 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
             new FirestorePermissionError({
                 path: volunteerRef.path,
                 operation: isVolunteered ? 'delete' : 'create',
-                requestResourceData: { userId: user.uid, postId: post.id }
+                requestResourceData: isVolunteered ? undefined : volunteerData,
             })
         )
     });
