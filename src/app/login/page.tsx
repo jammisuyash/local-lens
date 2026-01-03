@@ -43,6 +43,7 @@ export default function LoginPage() {
   const router = useRouter();
 
   const recaptchaContainerRef = useRef<HTMLDivElement>(null);
+  const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
 
   useEffect(() => {
     setIsClient(true);
@@ -89,10 +90,13 @@ export default function LoginPage() {
     if (!auth || !recaptchaContainerRef.current) return;
     setIsLoading(true);
     try {
-      // Use an invisible reCAPTCHA
-      const recaptchaVerifier = new RecaptchaVerifier(auth, recaptchaContainerRef.current, {
-        size: "invisible",
-      });
+      if (!recaptchaVerifierRef.current) {
+        recaptchaVerifierRef.current = new RecaptchaVerifier(auth, recaptchaContainerRef.current, {
+          size: "invisible",
+        });
+      }
+      
+      const recaptchaVerifier = recaptchaVerifierRef.current;
       const result = await signInWithPhoneNumber(auth, phone, recaptchaVerifier);
       setConfirmationResult(result);
       setIsOtpSent(true);
@@ -101,6 +105,7 @@ export default function LoginPage() {
         description: "Check your phone for the OTP.",
       });
     } catch (error: any) {
+      console.error(error);
       toast({
         variant: "destructive",
         title: "Failed to send code",
