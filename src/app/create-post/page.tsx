@@ -105,48 +105,38 @@ export default function CreatePostPage() {
 
     setIsSubmitting(true);
 
-    try {
-      const { urgencyLevel } = await prioritizeIssue({
-        category: values.category,
-        title: values.title,
-        description: values.description,
-      });
+    const { urgencyLevel } = await prioritizeIssue({
+      category: values.category,
+      title: values.title,
+      description: values.description,
+    });
 
-      const randomImage = PlaceHolderImages[Math.floor(Math.random() * PlaceHolderImages.length)];
+    const randomImage = PlaceHolderImages[Math.floor(Math.random() * PlaceHolderImages.length)];
 
-      const newPost: Omit<Post, 'id'> = {
-        authorId: user.uid,
-        category: values.category,
-        title: values.title,
-        description: values.description,
-        imageUrl: randomImage.imageUrl,
-        imageHint: randomImage.imageHint,
-        lat: location.latitude,
-        lng: location.longitude,
-        upvotes: 0,
-        volunteers: 0,
-        timestamp: new Date(),
-        urgency: urgencyLevel,
-      };
+    const newPost: Omit<Post, 'id'> = {
+      authorId: user.uid,
+      category: values.category,
+      title: values.title,
+      description: values.description,
+      imageUrl: randomImage.imageUrl,
+      imageHint: randomImage.imageHint,
+      lat: location.latitude,
+      lng: location.longitude,
+      upvotes: 0,
+      volunteers: 0,
+      timestamp: new Date(),
+      urgency: urgencyLevel,
+    };
 
-      const postsCollection = collection(firestore, 'posts');
-      addDocumentNonBlocking(postsCollection, newPost);
-      
-      toast({
-        title: 'Post Created!',
-        description: 'Your post is now live for the community to see.',
-      });
-      router.push('/');
-    } catch (error) {
-      console.error('Failed to create post:', error);
-      toast({
-        variant: 'destructive',
-        title: 'Error creating post',
-        description: 'There was an issue creating your post. Please try again.',
-      });
-    } finally {
-      setIsSubmitting(false);
-    }
+    const postsCollection = collection(firestore, 'posts');
+    addDocumentNonBlocking(postsCollection, newPost);
+    
+    toast({
+      title: 'Post Created!',
+      description: 'Your post is now live for the community to see.',
+    });
+    
+    router.push('/');
   }
 
   if (!isClient || isUserLoading) {
