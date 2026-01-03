@@ -63,6 +63,13 @@ service cloud.firestore {
     function isExistingOwner(userId) {
       return isOwner(userId) && isExistingDoc();
     }
+    
+    /**
+     * Returns true if the user is a volunteer for the current post.
+     */
+    function isVolunteerForPost(postId) {
+        return isSignedIn() && exists(/databases/$(database)/documents/posts/$(postId)/volunteers/$(request.auth.uid));
+    }
 
 
     // ----------------------------------------------------------------------
@@ -97,6 +104,7 @@ service cloud.firestore {
      *   Manages posts. All posts are public and can be read by anyone, including
      *   unauthenticated users. Only authenticated users can create posts, and
      *   only the original author can update or delete their own post.
+     *   A volunteer for a post can update it to mark it as resolved.
      * @path /posts/{postId}
      * @allow An unauthenticated user can (get) any post. The author 'user123' can (update) their own post.
      * @deny A signed-in user 'user456' cannot (delete) a post created by 'user123'.
@@ -106,7 +114,12 @@ service cloud.firestore {
       allow get: if true;
       allow list: if true;
       allow create: if isSignedIn() && request.resource.data.authorId == request.auth.uid;
-      allow update: if isExistingOwner(resource.data.authorId) && request.resource.data.authorId == resource.data.authorId;
+      allow update: if isExistingOwner(resource.data.authorId) || 
+                       (isVolunteerForPost(postId) && 
+                        request.resource.data.status == 'resolved' && 
+                        request.resource.data.resolvedBy == request.auth.uid &&
+                        request.resource.data.resolvedImageUrl is string &&
+                        request.resource.data.resolvedTimestamp != null);
       allow delete: if isExistingOwner(resource.data.authorId);
 
       // ----------------------------------------------------------------------

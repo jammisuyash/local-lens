@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import Image from 'next/image';
 import {
   Card,
@@ -28,6 +28,9 @@ import {
   CheckCircle2,
   Wrench,
   Circle,
+  Upload,
+  FileCheck,
+  Loader,
 } from 'lucide-react';
 import type { PostWithDistance, Category } from '@/lib/types';
 import { formatDistanceToNow } from 'date-fns';
@@ -36,6 +39,14 @@ import { useToast } from '@/hooks/use-toast';
 import { useUser, useFirestore, useDoc, useMemoFirebase, errorEmitter, FirestorePermissionError, updateDocumentNonBlocking } from '@/firebase';
 import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { useLocation } from '@/hooks/use-location';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from './ui/dialog';
+import { Input } from './ui/input';
+import { Label } from './ui/label';
+import { PlaceHolderImages } from '@/lib/placeholder-images';
+import {
+  ReactCompareSlider,
+  ReactCompareSliderImage,
+} from 'react-compare-slider';
 
 interface PostCardProps {
   post: PostWithDistance;
@@ -74,6 +85,10 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
   const { user } = useUser();
   const firestore = useFirestore();
   const { location } = useLocation();
+  const [isResolveDialogOpen, setIsResolveDialogOpen] = useState(false);
+  const [resolvedImageFile, setResolvedImageFile] = useState<File | null>(null);
+  const [resolvedImagePreview, setResolvedImagePreview] = useState<string | null>(null);
+  const [isSubmittingResolution, setIsSubmittingResolution] = useState(false);
 
   const authorRef = useMemoFirebase(() => {
     if (!firestore || !post.authorId) return null;
@@ -90,6 +105,18 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
 
   const isUpvoted = !!upvote;
   const isVolunteered = !!volunteer;
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setResolvedImageFile(file);
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setResolvedImagePreview(reader.result as string);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
 
   const handleUpvote = async () => {
     if (!user || !upvoteRef || !firestore) return;
@@ -158,9 +185,9 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
         const newVolunteerCount = postDoc.data().volunteers + (isVolunteered ? -1 : 1);
         let postUpdates: any = { volunteers: newVolunteerCount };
 
-        if (!isVolunteered && newVolunteerCount === 1) {
+        if (!isVolunteered && newVolunteerCount >= 1 && post.status === 'open') {
             postUpdates.status = 'in_progress';
-        } else if (isVolunteered && newVolunteerCount === 0) {
+        } else if (isVolunteered && newVolunteerCount === 0 && post.status === 'in_progress') {
             postUpdates.status = 'open';
         }
         
@@ -192,23 +219,42 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
     });
   };
 
-  const handleMarkAsResolved = () => {
-    if (!user || !firestore || user.uid !== post.authorId) return;
+  const handleMarkAsResolved = async () => {
+    if (!user || !firestore || !resolvedImageFile) return;
+
+    setIsSubmittingResolution(true);
+
+    // In a real app, you would upload the image to Firebase Storage and get the URL.
+    // For this prototype, we'll use a random placeholder image.
+    const randomImage = PlaceHolderImages[Math.floor(Math.random() * PlaceHolderImages.length)];
 
     const postRef = doc(firestore, 'posts', post.id);
-    updateDocumentNonBlocking(postRef, { status: 'resolved' });
+    const resolutionData = {
+        status: 'resolved' as const,
+        resolvedImageUrl: randomImage.imageUrl,
+        resolvedBy: user.uid,
+        resolvedTimestamp: serverTimestamp(),
+    };
+
+    updateDocumentNonBlocking(postRef, resolutionData);
 
     toast({
         title: 'Post Resolved!',
-        description: 'Thank you for updating the community.',
+        description: 'Thank you for updating the community and uploading proof!',
     });
+    
+    setIsSubmittingResolution(false);
+    setIsResolveDialogOpen(false);
+    setResolvedImageFile(null);
+    setResolvedImagePreview(null);
   }
 
-  const urgencyClass = post.urgency === 'high' ? 'border-destructive border-2 animate-pulse-border' : '';
+  const urgencyClass = post.urgency === 'high' && post.status !== 'resolved' ? 'border-destructive border-2 animate-pulse-border' : '';
   const currentStatus = statusInfo[post.status || 'open'];
+  const canMarkAsResolved = isVolunteered || (user && user.uid === post.authorId);
 
   return (
-    <Card className={cn("flex flex-col overflow-hidden shadow-md transition-shadow hover:shadow-xl", urgencyClass, post.status === 'resolved' && 'opacity-60 bg-muted/30')}>
+    <Card className={cn("flex flex-col overflow-hidden shadow-md transition-shadow hover:shadow-xl", urgencyClass, post.status === 'resolved' && 'bg-muted/30')}>
       <CardHeader className="flex flex-row items-center gap-4 p-4">
         <Avatar>
           <AvatarImage src={author?.avatarUrl} alt={author?.name} />
@@ -225,15 +271,28 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
             {post.category}
         </Badge>
       </CardHeader>
-      <div className="relative h-48 w-full">
-        <Image
-          src={post.imageUrl}
-          alt={post.title}
-          fill
-          sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-          className={cn("object-cover", post.status === 'resolved' && 'grayscale')}
-        />
-      </div>
+      
+      {post.status === 'resolved' && post.resolvedImageUrl ? (
+          <div className="aspect-video w-full">
+            <ReactCompareSlider
+              itemOne={<ReactCompareSliderImage src={post.imageUrl} alt="Before" />}
+              itemTwo={<ReactCompareSliderImage src={post.resolvedImageUrl} alt="After" />}
+              className="w-full h-full"
+            />
+          </div>
+      ) : (
+        <div className="relative h-48 w-full">
+            <Image
+            src={post.imageUrl}
+            alt={post.title}
+            fill
+            sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+            className="object-cover"
+            />
+        </div>
+      )}
+
+
       <CardContent className="flex-1 p-4">
         <CardTitle className="mb-2 text-lg font-bold font-headline">{post.title}</CardTitle>
         <CardDescription>{post.description}</CardDescription>
@@ -274,13 +333,58 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
           </div>
         )}
 
-        {user && user.uid === post.authorId && post.status === 'in_progress' && (
-            <Button variant="gooey" className="w-full bg-green-500 text-white hover:bg-green-600" onClick={handleMarkAsResolved}>
+        {canMarkAsResolved && post.status === 'in_progress' && (
+            <Button variant="gooey" className="w-full bg-green-500 text-white hover:bg-green-600" onClick={() => setIsResolveDialogOpen(true)}>
                 <CheckCircle2 className="mr-2 h-4 w-4" />
                 Mark as Resolved
             </Button>
         )}
       </CardFooter>
+      
+      <Dialog open={isResolveDialogOpen} onOpenChange={setIsResolveDialogOpen}>
+        <DialogContent>
+            <DialogHeader>
+                <DialogTitle>Mark Issue as Resolved</DialogTitle>
+                <DialogDescription>
+                    Thank you for your help! Please upload a photo showing the resolved issue to close this post.
+                </DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-4 py-4">
+                <div className="grid w-full max-w-sm items-center gap-1.5">
+                    <Label htmlFor="picture">Resolution Picture</Label>
+                    <div className="flex items-center gap-4">
+                        <label className="flex h-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background hover:bg-accent hover:text-accent-foreground">
+                            <Upload className="h-4 w-4" />
+                            <span>{resolvedImageFile ? 'Change file' : 'Upload photo'}</span>
+                            <Input id="picture" type="file" className="sr-only" accept="image/*" onChange={handleFileChange} />
+                        </label>
+                         {resolvedImageFile && (
+                          <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+                            <FileCheck className="h-5 w-5 shrink-0 text-green-500" />
+                            <span className="truncate">{resolvedImageFile.name}</span>
+                          </div>
+                        )}
+                    </div>
+                </div>
+                {resolvedImagePreview && (
+                    <div className="mt-4">
+                        <p className="text-sm font-medium mb-2">Image Preview:</p>
+                        <Image src={resolvedImagePreview} alt="Preview of resolved issue" width={400} height={300} className="rounded-md object-cover"/>
+                    </div>
+                )}
+            </div>
+            <DialogFooter>
+                <DialogClose asChild>
+                    <Button variant="outline">Cancel</Button>
+                </DialogClose>
+                <Button onClick={handleMarkAsResolved} disabled={!resolvedImageFile || isSubmittingResolution}>
+                    {isSubmittingResolution && <Loader className="mr-2 h-4 w-4 animate-spin" />}
+                    Submit Resolution
+                </Button>
+            </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
     </Card>
   );
 }

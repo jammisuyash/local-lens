@@ -27,6 +27,9 @@ export interface Post {
   timestamp: Timestamp | Date; // Allow both for client-side creation and Firestore data
   urgency?: UrgencyLevel;
   status: PostStatus;
+  resolvedImageUrl?: string;
+  resolvedBy?: string;
+  resolvedTimestamp?: Timestamp | Date;
 }
 
 export interface PostWithDistance extends Post {

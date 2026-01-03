@@ -75,6 +75,20 @@
           "description": "URL of the image associated with the post.",
           "format": "uri"
         },
+        "resolvedImageUrl": {
+          "type": "string",
+          "description": "URL of the image showing the resolved issue.",
+          "format": "uri"
+        },
+        "resolvedBy": {
+            "type": "string",
+            "description": "The UID of the user who resolved the post."
+        },
+        "resolvedTimestamp": {
+            "type": "string",
+            "description": "Timestamp of when the post was resolved.",
+            "format": "date-time"
+        },
         "latitude": {
           "type": "number",
           "description": "Latitude of the post's location."
