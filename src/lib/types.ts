@@ -7,6 +7,8 @@ export type Category =
   | 'News'
   | 'Other';
 
+export type UrgencyLevel = 'low' | 'medium' | 'high';
+
 export interface Post {
   id: string;
   userId: string;
@@ -20,6 +22,7 @@ export interface Post {
   upvotes: number;
   volunteers: number;
   timestamp: Date;
+  urgency?: UrgencyLevel;
 }
 
 export interface PostWithDistance extends Post {

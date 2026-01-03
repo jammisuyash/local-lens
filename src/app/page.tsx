@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactElement } from 'react';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { AlertCircle, Loader, MapPinOff } from 'lucide-react';
 import PostCard from '@/components/post-card';
 import FeedControls from '@/components/feed-controls';
@@ -9,27 +9,43 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useLocation } from '@/hooks/use-location';
-import { mockPosts } from '@/lib/data';
-import type { PostWithDistance, SortType } from '@/lib/types';
+import { mockPosts as defaultMockPosts } from '@/lib/data';
+import type { Post, PostWithDistance, SortType } from '@/lib/types';
 import { calculateDistance } from '@/lib/utils';
 import { prioritizePosts } from '@/ai/flows/prioritize';
+import Link from 'next/link';
 
 const POST_RADIUS_KM = 10;
 
 export default function Home(): ReactElement {
   const { location, error: locationError, getLocation } = useLocation();
+  const [allPosts, setAllPosts] = useState<Post[]>([]);
   const [posts, setPosts] = useState<PostWithDistance[]>([]);
   const [sortType, setSortType] = useState<SortType>('priority');
   const [isClient, setIsClient] = useState(false);
 
-  useEffect(() => {
-    setIsClient(true);
-    getLocation();
-  }, [getLocation]);
+  const loadPosts = useCallback(() => {
+    const storedPosts = localStorage.getItem('mockPosts');
+    if (storedPosts) {
+      // Need to convert timestamp strings back to Date objects
+      const parsedPosts = JSON.parse(storedPosts).map((p: any) => ({...p, timestamp: new Date(p.timestamp)}));
+      setAllPosts(parsedPosts);
+    } else {
+      setAllPosts(defaultMockPosts);
+      localStorage.setItem('mockPosts', JSON.stringify(defaultMockPosts));
+    }
+  }, []);
 
   useEffect(() => {
-    if (location) {
-      const postsWithDistance = mockPosts.map((post) => {
+    setIsClient(true);
+    loadPosts();
+    getLocation();
+  }, [loadPosts, getLocation]);
+
+
+  useEffect(() => {
+    if (location && allPosts.length > 0) {
+      const postsWithDistance = allPosts.map((post) => {
         const distance = calculateDistance(
           location.latitude,
           location.longitude,
@@ -45,7 +61,7 @@ export default function Home(): ReactElement {
 
       setPosts(nearbyPosts);
     }
-  }, [location]);
+  }, [location, allPosts]);
 
   const sortedPosts = useMemo(() => {
     let sorted = [...posts];
@@ -134,7 +150,9 @@ export default function Home(): ReactElement {
             There are no posts within a {POST_RADIUS_KM}km radius, or you might be the first
             to post in your area.
           </p>
-          <Button>Be the First to Post</Button>
+          <Button asChild>
+            <Link href="/create-post">Be the First to Post</Link>
+          </Button>
         </div>
       )}
     </div>

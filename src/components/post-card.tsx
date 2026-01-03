@@ -95,9 +95,12 @@ export default function PostCard({ post }: PostCardProps) {
         });
     }
   };
+  
+  const urgencyClass = post.urgency === 'high' ? 'border-red-500 animate-pulse-border' : '';
+
 
   return (
-    <Card className="flex flex-col overflow-hidden shadow-md transition-shadow hover:shadow-xl">
+    <Card className={cn("flex flex-col overflow-hidden shadow-md transition-shadow hover:shadow-xl", urgencyClass)}>
       <CardHeader className="flex flex-row items-center gap-4 p-4">
         <Avatar>
           <AvatarImage src={user?.avatarUrl} alt={user?.name} />

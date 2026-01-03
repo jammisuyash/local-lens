@@ -25,10 +25,13 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useRouter } from 'next/navigation';
-import type { Category } from '@/lib/types';
-import { MapPin, Upload } from 'lucide-react';
+import type { Category, Post, UrgencyLevel } from '@/lib/types';
+import { Loader, MapPin, Upload } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useLocation } from '@/hooks/use-location';
+import { prioritizeIssue } from '@/ai/ai-issue-prioritization';
+import { PlaceHolderImages } from '@/lib/placeholder-images';
 
 const categories: Category[] = [
   'Garbage',
@@ -55,10 +58,13 @@ export default function CreatePostPage() {
   const { toast } = useToast();
   const router = useRouter();
   const [isClient, setIsClient] = useState(false);
+  const { location, error: locationError, getLocation } = useLocation();
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     setIsClient(true);
-  }, []);
+    getLocation();
+  }, [getLocation]);
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -68,15 +74,64 @@ export default function CreatePostPage() {
     },
   });
 
-  function onSubmit(values: z.infer<typeof formSchema>) {
-    console.log(values);
-    toast({
-      title: 'Post Created!',
-      description: 'Your post is now live for the community to see.',
-    });
-    // In a real app, you would handle the form submission,
-    // upload the image, and redirect.
-    router.push('/');
+  async function onSubmit(values: z.infer<typeof formSchema>) {
+    if (!location) {
+      toast({
+        variant: 'destructive',
+        title: 'Location not found',
+        description: 'We could not determine your location. Please try again.',
+      });
+      getLocation(); // Try to get location again
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      const { urgencyLevel } = await prioritizeIssue({
+        category: values.category,
+        title: values.title,
+        description: values.description,
+      });
+
+      const randomImage = PlaceHolderImages[Math.floor(Math.random() * PlaceHolderImages.length)];
+
+      const newPost: Post = {
+        id: `post_${new Date().getTime()}`,
+        userId: 'user1', // Mock user
+        category: values.category,
+        title: values.title,
+        description: values.description,
+        imageUrl: randomImage.imageUrl,
+        imageHint: randomImage.imageHint,
+        lat: location.latitude,
+        lng: location.longitude,
+        upvotes: 0,
+        volunteers: 0,
+        timestamp: new Date(),
+        urgency: urgencyLevel as UrgencyLevel,
+      };
+
+      // Save to local storage to simulate persistence
+      const existingPosts = JSON.parse(localStorage.getItem('mockPosts') || '[]');
+      const updatedPosts = [newPost, ...existingPosts];
+      localStorage.setItem('mockPosts', JSON.stringify(updatedPosts));
+
+      toast({
+        title: 'Post Created!',
+        description: 'Your post is now live for the community to see.',
+      });
+      router.push('/');
+    } catch (error) {
+      console.error('Failed to create post:', error);
+      toast({
+        variant: 'destructive',
+        title: 'Error creating post',
+        description: 'There was an issue with the AI or saving the post. Please try again.',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   if (!isClient) {
@@ -203,11 +258,16 @@ export default function CreatePostPage() {
                 <FormLabel>Location</FormLabel>
                 <div className="flex items-center gap-2 rounded-md border border-dashed p-3 text-muted-foreground">
                   <MapPin className="h-5 w-5 text-primary" />
-                  <span className="text-sm">Your location will be automatically tagged to this post.</span>
+                  {location && <span className="text-sm">Your location is successfully tagged.</span>}
+                  {locationError && <span className="text-sm text-destructive">Could not get location: {locationError.message}</span>}
+                  {!location && !locationError && <span className="text-sm">Getting your location...</span>}
                 </div>
               </FormItem>
 
-              <Button type="submit">Submit Post</Button>
+              <Button type="submit" disabled={isSubmitting}>
+                {isSubmitting && <Loader className="mr-2 h-4 w-4 animate-spin" />}
+                Submit Post
+              </Button>
             </form>
           </Form>
         </CardContent>

@@ -37,6 +37,7 @@ export const mockPosts: Post[] = [
     upvotes: 128,
     volunteers: 3,
     timestamp: new Date(Date.now() - 1000 * 60 * 60 * 2), // 2 hours ago
+    urgency: 'high',
   },
   {
     id: 'post2',
@@ -49,6 +50,7 @@ export const mockPosts: Post[] = [
     upvotes: 256,
     volunteers: 0,
     timestamp: new Date(Date.now() - 1000 * 60 * 60 * 24), // 1 day ago
+    urgency: 'high',
   },
   {
     id: 'post3',
@@ -61,6 +63,7 @@ export const mockPosts: Post[] = [
     upvotes: 78,
     volunteers: 1,
     timestamp: new Date(Date.now() - 1000 * 60 * 60 * 8), // 8 hours ago
+    urgency: 'high',
   },
   {
     id: 'post4',
@@ -73,6 +76,7 @@ export const mockPosts: Post[] = [
     upvotes: 312,
     volunteers: 15,
     timestamp: new Date(Date.now() - 1000 * 60 * 30), // 30 minutes ago
+    urgency: 'medium',
   },
   {
     id: 'post5',
@@ -85,6 +89,7 @@ export const mockPosts: Post[] = [
     upvotes: 45,
     volunteers: 22,
     timestamp: new Date(Date.now() - 1000 * 60 * 60 * 24 * 3), // 3 days ago
+    urgency: 'low',
   },
   {
     id: 'post6',
@@ -97,6 +102,7 @@ export const mockPosts: Post[] = [
     upvotes: 92,
     volunteers: 0,
     timestamp: new Date(Date.now() - 1000 * 60 * 60 * 48), // 2 days ago
+    urgency: 'low',
   },
   {
     id: 'post7',
@@ -109,6 +115,7 @@ export const mockPosts: Post[] = [
     upvotes: 189,
     volunteers: 2,
     timestamp: new Date(Date.now() - 1000 * 60 * 60 * 1), // 1 hour ago
+    urgency: 'high',
   },
   {
     id: 'post8',
@@ -121,5 +128,6 @@ export const mockPosts: Post[] = [
     upvotes: 64,
     volunteers: 0,
     timestamp: new Date(Date.now() - 1000 * 60 * 60 * 24 * 5), // 5 days ago
+    urgency: 'medium',
   },
 ];
