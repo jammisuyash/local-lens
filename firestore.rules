@@ -81,7 +81,6 @@ service cloud.firestore {
      *   Manages user profiles. A user can create, read, update, and delete their own
      *   profile document. Access to other users' profiles is denied for modification,
      *   but any signed-in user can read a profile (e.g., to see post author names).
-     *   Listing users is only allowed when specifically querying for volunteers.
      * @path /users/{userId}
      * @allow User 'user123' can (get) their own document at `/users/user123`.
      * @deny User 'user456' cannot (update) the document at `/users/user123`.
@@ -89,10 +88,21 @@ service cloud.firestore {
      */
     match /users/{userId} {
       allow get: if isSignedIn();
-      allow list: if isSignedIn() && request.query.where.isVolunteer == true;
       allow create: if isOwner(userId) && request.resource.data.id == userId;
       allow update: if isExistingOwner(userId) && request.resource.data.id == resource.data.id;
       allow delete: if isExistingOwner(userId);
+    }
+    
+    /**
+     * @description
+     *   Allows listing users only when specifically querying for volunteers.
+     * @path /users/{document=**}
+     * @allow A signed-in user can (list) users with `where('isVolunteer', '==', true)`.
+     * @deny Listing all users without the specific filter is denied.
+     * @principle Implements a secure query pattern by enforcing a filter on list operations.
+     */
+    match /users/{document=**} {
+        allow list: if isSignedIn() && request.query.where.isVolunteer == true;
     }
 
 
