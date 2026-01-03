@@ -124,7 +124,7 @@ export default function CompleteProfilePage() {
       description: 'Your profile has been successfully saved.',
     });
     
-    router.push('/');
+    router.push('/role-selection');
   }
 
   if (isUserLoading || isProfileLoading) {
