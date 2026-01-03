@@ -14,19 +14,15 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Logo } from "@/components/icons";
 import { useEffect, useState, useRef } from "react";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { useRouter } from "next/navigation";
-import {
-  useAuth,
-  useUser,
-  initiateEmailSignUp,
-  initiateEmailSignIn,
-} from "@/firebase";
+import { useAuth, useUser } from "@/firebase";
 import {
   RecaptchaVerifier,
   signInWithPhoneNumber,
   ConfirmationResult,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
 } from "firebase/auth";
 import { Loader } from "lucide-react";
 
@@ -46,7 +42,6 @@ export default function LoginPage() {
   const { toast } = useToast();
   const router = useRouter();
 
-  const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
   const recaptchaContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -56,56 +51,49 @@ export default function LoginPage() {
     }
   }, [user, isUserLoading, router]);
 
-  useEffect(() => {
-    if (isClient && auth && recaptchaContainerRef.current && !recaptchaVerifierRef.current) {
-        recaptchaVerifierRef.current = new RecaptchaVerifier(auth, recaptchaContainerRef.current, {
-            size: "invisible",
-            callback: () => {
-              // reCAPTCHA solved, allow signInWithPhoneNumber.
-            },
-        });
-    }
-  }, [isClient, auth]);
-
-  const handleEmailSignIn = () => {
+  const handleEmailSignIn = async () => {
+    if (!auth) return;
     setIsLoading(true);
-    initiateEmailSignIn(auth, email, password);
-    // Non-blocking, auth state change will be handled by useUser hook
-    // Add a catch for immediate errors like network issues
-    signInWithEmailAndPassword(auth, email, password)
-        .catch((error) => {
-            toast({
-                variant: 'destructive',
-                title: 'Sign In Failed',
-                description: error.message,
-            });
-            setIsLoading(false);
-        });
+    try {
+      await signInWithEmailAndPassword(auth, email, password);
+      // Auth state change will trigger redirect in useUser effect
+    } catch (error: any) {
+      toast({
+          variant: 'destructive',
+          title: 'Sign In Failed',
+          description: error.message,
+      });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const handleEmailSignUp = () => {
+  const handleEmailSignUp = async () => {
+    if (!auth) return;
     setIsLoading(true);
-    initiateEmailSignUp(auth, email, password);
-    createUserWithEmailAndPassword(auth, email, password)
-        .catch((error) => {
-            toast({
-                variant: 'destructive',
-                title: 'Sign Up Failed',
-                description: error.message,
-            });
-            setIsLoading(false);
+    try {
+      await createUserWithEmailAndPassword(auth, email, password);
+       // Auth state change will trigger redirect in useUser effect
+    } catch (error: any) {
+        toast({
+            variant: 'destructive',
+            title: 'Sign Up Failed',
+            description: error.message,
         });
+    } finally {
+        setIsLoading(false);
+    }
   };
 
   const handlePhoneSignIn = async () => {
-    if (!recaptchaVerifierRef.current) return;
+    if (!auth || !recaptchaContainerRef.current) return;
     setIsLoading(true);
     try {
-      const result = await signInWithPhoneNumber(
-        auth,
-        phone,
-        recaptchaVerifierRef.current
-      );
+      // Use an invisible reCAPTCHA
+      const recaptchaVerifier = new RecaptchaVerifier(auth, recaptchaContainerRef.current, {
+        size: "invisible",
+      });
+      const result = await signInWithPhoneNumber(auth, phone, recaptchaVerifier);
       setConfirmationResult(result);
       setIsOtpSent(true);
       toast({
@@ -184,10 +172,10 @@ export default function LoginPage() {
             <CardFooter className="flex-col gap-4">
               <div className="grid grid-cols-2 gap-4 w-full">
                 <Button onClick={handleEmailSignIn} className="w-full" disabled={isLoading}>
-                    {isLoading && <Loader className="animate-spin" />} Sign In
+                    {isLoading && <Loader className="animate-spin mr-2" />} Sign In
                 </Button>
                 <Button variant="secondary" onClick={handleEmailSignUp} className="w-full" disabled={isLoading}>
-                    {isLoading && <Loader className="animate-spin" />} Sign Up
+                    {isLoading && <Loader className="animate-spin mr-2" />} Sign Up
                 </Button>
               </div>
             </CardFooter>
@@ -217,11 +205,11 @@ export default function LoginPage() {
             <CardFooter className="flex-col">
               {!isOtpSent ? (
                   <Button className="w-full" onClick={handlePhoneSignIn} disabled={isLoading}>
-                    {isLoading && <Loader className="animate-spin" />} Send Code
+                    {isLoading && <Loader className="animate-spin mr-2" />} Send Code
                   </Button>
               ) : (
                 <Button className="w-full" onClick={handleOtpSubmit} disabled={isLoading}>
-                    {isLoading && <Loader className="animate-spin" />} Verify & Sign In
+                    {isLoading && <Loader className="animate-spin mr-2" />} Verify & Sign In
                 </Button>
               )}
             </CardFooter>

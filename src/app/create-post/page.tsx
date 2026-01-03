@@ -33,7 +33,7 @@ import { useLocation } from '@/hooks/use-location';
 import { prioritizeIssue } from '@/ai/ai-issue-prioritization';
 import { PlaceHolderImages } from '@/lib/placeholder-images';
 import { useFirestore, useUser, addDocumentNonBlocking } from '@/firebase';
-import { collection, serverTimestamp } from 'firebase/firestore';
+import { collection } from 'firebase/firestore';
 
 const categories: Category[] = [
   'Garbage',
@@ -126,7 +126,7 @@ export default function CreatePostPage() {
         lng: location.longitude,
         upvotes: 0,
         volunteers: 0,
-        timestamp: serverTimestamp(),
+        timestamp: new Date(),
         urgency: urgencyLevel,
       };
 

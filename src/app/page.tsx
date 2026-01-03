@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactElement } from 'react';
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { AlertCircle, Loader, MapPinOff } from 'lucide-react';
 import PostCard from '@/components/post-card';
 import FeedControls from '@/components/feed-controls';
@@ -14,7 +14,7 @@ import { calculateDistance } from '@/lib/utils';
 import { prioritizePosts } from '@/ai/flows/prioritize';
 import Link from 'next/link';
 import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
-import { collection, query, orderBy, limit } from 'firebase/firestore';
+import { collection, query, orderBy, limit, Timestamp } from 'firebase/firestore';
 
 const POST_RADIUS_KM = 10;
 const GLOBAL_FEED_POST_LIMIT = 50;
@@ -23,7 +23,7 @@ export default function Home(): ReactElement {
   const { location, error: locationError, getLocation } = useLocation();
   const [sortType, setSortType] = useState<SortType>('priority');
   const [isClient, setIsClient] = useState(false);
-  const [feedType, setFeedType] = useState<'nearby' | 'global'>('nearby');
+  const [feedType, setFeedType] = useState<'nearby' | 'global'>('global');
   
   const firestore = useFirestore();
 
@@ -35,37 +35,47 @@ export default function Home(): ReactElement {
 
   const { data: allPosts, isLoading: isLoadingPosts, error: postsError } = useCollection<Post>(postsQuery);
 
-  const postsWithDistance = useMemo(() => {
+  const postsWithDistance: PostWithDistance[] = useMemo(() => {
     if (!allPosts) return [];
-    if (location && feedType === 'nearby') {
-      return allPosts.map(post => ({
+    
+    const processedPosts = allPosts.map(post => {
+      // Ensure timestamp is a JS Date object
+      const timestamp = post.timestamp instanceof Timestamp ? post.timestamp.toDate() : post.timestamp;
+      return {
         ...post,
-        distance: calculateDistance(location.latitude, location.longitude, post.lat, post.lng),
-      })).filter(post => post.distance <= POST_RADIUS_KM);
+        timestamp,
+        distance: location ? calculateDistance(location.latitude, location.longitude, post.lat, post.lng) : -1,
+      };
+    });
+
+    if (feedType === 'nearby' && location) {
+      return processedPosts.filter(post => post.distance <= POST_RADIUS_KM);
     }
-    // For global feed, distance is not relevant
-    return allPosts.map(post => ({ ...post, distance: -1 }));
+    
+    return processedPosts;
   }, [allPosts, location, feedType]);
 
 
   const sortedPosts = useMemo(() => {
     let sorted = [...postsWithDistance];
+    // If global feed is selected, 'distance' sort is not applicable, so default to 'priority'
     const currentSortType = feedType === 'global' && sortType === 'distance' ? 'priority' : sortType;
 
     switch (currentSortType) {
       case 'latest':
+        // getTime() works reliably on Date objects
         sorted.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
         break;
       case 'upvotes':
         sorted.sort((a, b) => b.upvotes - a.upvotes);
         break;
       case 'distance':
-        if (feedType === 'nearby') {
-          sorted.sort((a, b) => a.distance - b.distance);
-        }
+        // This case is now only active for 'nearby' feed
+        sorted.sort((a, b) => a.distance - b.distance);
         break;
       case 'priority':
       default:
+        // prioritizePosts should expect PostWithDistance which has a Date object for timestamp
         sorted = prioritizePosts(sorted);
         break;
     }
@@ -83,7 +93,7 @@ export default function Home(): ReactElement {
     } else {
       setFeedType('global');
     }
-  }, [location, locationError]);
+  }, [location]);
 
 
   if (!isClient || isLoadingPosts) {
