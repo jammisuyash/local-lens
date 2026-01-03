@@ -13,7 +13,7 @@ import type { Post, PostWithDistance, SortType } from '@/lib/types';
 import { calculateDistance } from '@/lib/utils';
 import { prioritizePosts } from '@/ai/flows/prioritize';
 import Link from 'next/link';
-import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
+import { useCollection, useFirestore } from '@/firebase';
 import { collection, query, orderBy, limit, Timestamp } from 'firebase/firestore';
 
 const POST_RADIUS_KM = 10;
@@ -27,8 +27,8 @@ export default function Home(): ReactElement {
   
   const firestore = useFirestore();
 
-  const postsRef = useMemoFirebase(() => firestore ? collection(firestore, 'posts') : null, [firestore]);
-  const postsQuery = useMemoFirebase(() => {
+  const postsRef = useMemo(() => firestore ? collection(firestore, 'posts') : null, [firestore]);
+  const postsQuery = useMemo(() => {
     if (!postsRef) return null;
     return query(postsRef, orderBy('timestamp', 'desc'), limit(GLOBAL_FEED_POST_LIMIT));
   }, [postsRef]);

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useMemo } from 'react';
 import Image from 'next/image';
 import {
   Card,
@@ -36,7 +36,7 @@ import type { PostWithDistance, Category } from '@/lib/types';
 import { formatDistanceToNow } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
-import { useUser, useFirestore, useDoc, useMemoFirebase, errorEmitter, FirestorePermissionError, updateDocumentNonBlocking } from '@/firebase';
+import { useUser, useFirestore, useDoc, errorEmitter, FirestorePermissionError, updateDocumentNonBlocking } from '@/firebase';
 import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { useLocation } from '@/hooks/use-location';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from './ui/dialog';
@@ -90,17 +90,17 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
   const [resolvedImagePreview, setResolvedImagePreview] = useState<string | null>(null);
   const [isSubmittingResolution, setIsSubmittingResolution] = useState(false);
 
-  const authorRef = useMemoFirebase(() => {
+  const authorRef = useMemo(() => {
     if (!firestore || !post.authorId) return null;
     return doc(firestore, 'users', post.authorId);
   }, [firestore, post.authorId]);
   
   const { data: author } = useDoc(authorRef);
   
-  const upvoteRef = useMemoFirebase(() => user && firestore ? doc(firestore, 'posts', post.id, 'upvotes', user.uid) : null, [firestore, post.id, user]);
+  const upvoteRef = useMemo(() => user && firestore ? doc(firestore, 'posts', post.id, 'upvotes', user.uid) : null, [firestore, post.id, user]);
   const { data: upvote } = useDoc(upvoteRef);
   
-  const volunteerRef = useMemoFirebase(() => user && firestore ? doc(firestore, 'posts', post.id, 'volunteers', user.uid) : null, [firestore, post.id, user]);
+  const volunteerRef = useMemo(() => user && firestore ? doc(firestore, 'posts', post.id, 'volunteers', user.uid) : null, [firestore, post.id, user]);
   const { data: volunteer } = useDoc(volunteerRef);
 
   const isUpvoted = !!upvote;

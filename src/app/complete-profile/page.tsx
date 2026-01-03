@@ -17,8 +17,8 @@ import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useRouter } from 'next/navigation';
 import { Loader, MapPin, Upload, FileCheck, Mail } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { useFirestore, useUser, setDocumentNonBlocking, useDoc, useMemoFirebase } from '@/firebase';
+import { useEffect, useMemo, useState } from 'react';
+import { useFirestore, useUser, setDocumentNonBlocking, useDoc } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import { useLocation } from '@/hooks/use-location';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -41,7 +41,7 @@ export default function CompleteProfilePage() {
   const { user, isUserLoading } = useUser();
   const { location, error: locationError } = useLocation();
 
-  const userDocRef = useMemoFirebase(() => {
+  const userDocRef = useMemo(() => {
     if (!user || !firestore) return null;
     return doc(firestore, 'users', user.uid);
   }, [user, firestore]);

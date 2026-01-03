@@ -14,7 +14,6 @@ import {
   useUser,
   setDocumentNonBlocking,
   useCollection,
-  useMemoFirebase,
   useDoc,
   updateDocumentNonBlocking,
   addDocumentNonBlocking,
@@ -81,39 +80,38 @@ export default function VolunteerHubPage() {
   const [newTeamName, setNewTeamName] = useState('');
   const [newTeamDescription, setNewTeamDescription] = useState('');
 
-  const userDocRef = useMemoFirebase(
+  const userDocRef = useMemo(
     () => (user && firestore ? doc(firestore, 'users', user.uid) : null),
     [user, firestore]
   );
   const { data: userProfile, isLoading: isProfileLoading } =
     useDoc<User>(userDocRef);
 
-  const volunteersQuery = useMemoFirebase(() => {
+  const volunteersQuery = useMemo(() => {
     if (!firestore) return null;
     return query(collection(firestore, 'users'), where('isVolunteer', '==', true));
   }, [firestore]);
   const { data: volunteers, isLoading: isLoadingVolunteers } =
     useCollection<User>(volunteersQuery);
 
-  const teamsQuery = useMemoFirebase(
+  const teamsQuery = useMemo(
     () => (firestore ? collection(firestore, 'teams') : null),
     [firestore]
   );
   const { data: allTeams, isLoading: isLoadingTeams } =
     useCollection<Team>(teamsQuery);
   
-  const userTeamRef = useMemoFirebase(() => {
+  const userTeamRef = useMemo(() => {
     if (!firestore || !userProfile?.teamId) return null;
     return doc(firestore, 'teams', userProfile.teamId);
   }, [firestore, userProfile?.teamId]);
 
   const { data: userTeam, isLoading: isUserTeamLoading } = useDoc<Team>(userTeamRef);
   
-  const teamMembersQuery = useMemoFirebase(() => {
+  const teamMembersQuery = useMemo(() => {
     if (!firestore || !userTeam?.memberIds || userTeam.memberIds.length === 0) {
       return null;
     }
-    // This query is now secure because the rule allows filtering by 'id'
     return query(
       collection(firestore, 'users'), 
       where('id', 'in', userTeam.memberIds)
