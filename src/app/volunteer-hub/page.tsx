@@ -26,14 +26,10 @@ export default function VolunteerHubPage() {
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isClient, setIsClient] = useState(false);
-  
-  const userDocRef = useMemoFirebase(() => {
-    if (!user || !firestore) return null;
-    return doc(firestore, 'users', user.uid);
-  }, [user, firestore]);
 
   const volunteersQuery = useMemoFirebase(() => {
     if (!firestore) return null;
+    // This query now matches the security rule `where('isVolunteer', '==', true)`
     return query(collection(firestore, 'users'), where('isVolunteer', '==', true));
   }, [firestore]);
 
@@ -61,12 +57,13 @@ export default function VolunteerHubPage() {
       return;
     }
     setIsSubmitting(true);
+    const userDocRef = doc(firestore, 'users', user.uid);
     const userData = {
       isVolunteer: true,
       latitude: location.latitude,
       longitude: location.longitude,
     };
-    setDocumentNonBlocking(doc(firestore, 'users', user.uid), userData, { merge: true });
+    setDocumentNonBlocking(userDocRef, userData, { merge: true });
     toast({
       title: 'Registration Successful!',
       description: "You're now registered as a community volunteer. Thank you!",
@@ -75,7 +72,8 @@ export default function VolunteerHubPage() {
   };
   
   const volunteersWithDistance = useMemo(() => {
-    if (!volunteers || !location) return volunteers || [];
+    if (!volunteers) return [];
+    if (!location) return volunteers;
     return volunteers
       .map(v => ({
         ...v,
