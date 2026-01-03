@@ -16,16 +16,20 @@ import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useRouter } from 'next/navigation';
-import { Loader, MapPin } from 'lucide-react';
+import { Loader, MapPin, Upload, FileCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useFirestore, useUser, setDocumentNonBlocking, useDoc, useMemoFirebase } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import { useLocation } from '@/hooks/use-location';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { PlaceHolderImages } from '@/lib/placeholder-images';
 
 const formSchema = z.object({
   name: z.string().min(2, {
     message: 'Name must be at least 2 characters.',
   }),
+  phone: z.string().optional(),
+  avatar: z.any().optional(),
 });
 
 export default function CompleteProfilePage() {
@@ -43,10 +47,14 @@ export default function CompleteProfilePage() {
   }, [user, firestore]);
   const { data: userProfile, isLoading: isProfileLoading } = useDoc(userDocRef);
 
+  const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
+  const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
       name: '',
+      phone: '',
     },
   });
 
@@ -57,11 +65,26 @@ export default function CompleteProfilePage() {
   }, [user, isUserLoading, router]);
 
   useEffect(() => {
-    if (userProfile?.name) {
-      form.reset({ name: userProfile.name });
+    if (userProfile) {
+      form.reset({ name: userProfile.name || '', phone: userProfile.phone || '' });
+      if (userProfile.avatarUrl) {
+        setAvatarPreview(userProfile.avatarUrl);
+      }
     }
   }, [userProfile, form]);
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      form.setValue('avatar', file);
+      setSelectedFileName(file.name);
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setAvatarPreview(reader.result as string);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
     if (!user || !firestore) {
@@ -77,10 +100,16 @@ export default function CompleteProfilePage() {
     
     const userDocRef = doc(firestore, 'users', user.uid);
     
+    // In a real app, you'd upload the avatar to Firebase Storage.
+    // For this prototype, we'll use a random placeholder if a new one isn't uploaded.
+    const avatarUrl = avatarPreview || userProfile?.avatarUrl || `https://i.pravatar.cc/150?u=${user.uid}`;
+    
     const userData: any = {
       id: user.uid,
       name: values.name,
+      phone: values.phone,
       email: user.email,
+      avatarUrl: avatarUrl
     };
 
     if (location) {
@@ -112,12 +141,39 @@ export default function CompleteProfilePage() {
         <CardHeader>
           <CardTitle className="font-headline text-2xl">Complete Your Profile</CardTitle>
           <CardDescription>
-            Welcome! Please enter your name to continue. Your location helps us find nearby community issues.
+            Welcome! Please add your details to continue.
           </CardDescription>
         </CardHeader>
         <CardContent>
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+              <div className="flex flex-col items-center space-y-4">
+                  <Avatar className="h-24 w-24">
+                      <AvatarImage src={avatarPreview || undefined} alt="Avatar Preview" />
+                      <AvatarFallback className="text-3xl">{userProfile?.name?.charAt(0) || user.email?.charAt(0)}</AvatarFallback>
+                  </Avatar>
+                  <FormField
+                      control={form.control}
+                      name="avatar"
+                      render={({ field }) => (
+                          <FormItem>
+                              <FormControl>
+                                  <label className="cursor-pointer text-sm font-medium text-primary underline-offset-4 hover:underline">
+                                      <span>Change Photo</span>
+                                      <Input
+                                          type="file"
+                                          accept="image/*"
+                                          className="sr-only"
+                                          onChange={handleFileChange}
+                                      />
+                                  </label>
+                              </FormControl>
+                              <FormMessage />
+                          </FormItem>
+                      )}
+                  />
+              </div>
+
               <FormField
                 control={form.control}
                 name="name"
@@ -126,6 +182,20 @@ export default function CompleteProfilePage() {
                     <FormLabel>Full Name</FormLabel>
                     <FormControl>
                       <Input placeholder="e.g., Jane Doe" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="phone"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Phone Number (Optional)</FormLabel>
+                    <FormControl>
+                      <Input placeholder="+1 555-123-4567" {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -142,7 +212,7 @@ export default function CompleteProfilePage() {
                 </div>
               </FormItem>
 
-              <Button type="submit" disabled={isSubmitting}>
+              <Button type="submit" disabled={isSubmitting} className="w-full">
                 {isSubmitting && <Loader className="mr-2 h-4 w-4 animate-spin" />}
                 Save and Continue
               </Button>

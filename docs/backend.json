@@ -23,6 +23,11 @@
           "description": "User's email address.",
           "format": "email"
         },
+        "avatarUrl": {
+          "type": "string",
+          "description": "URL for the user's profile picture.",
+          "format": "uri"
+        },
         "latitude": {
           "type": "number",
           "description": "User's last known latitude."
