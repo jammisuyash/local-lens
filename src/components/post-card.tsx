@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import Image from 'next/image';
 import {
   Card,
@@ -25,13 +25,16 @@ import {
   Newspaper,
   AlertTriangle,
   Globe,
+  CheckCircle2,
+  Wrench,
+  Circle,
 } from 'lucide-react';
 import type { PostWithDistance, Category } from '@/lib/types';
 import { formatDistanceToNow } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
-import { useUser, useFirestore, useDoc, useMemoFirebase, errorEmitter, FirestorePermissionError } from '@/firebase';
-import { doc, runTransaction, serverTimestamp, collection } from 'firebase/firestore';
+import { useUser, useFirestore, useDoc, useMemoFirebase, errorEmitter, FirestorePermissionError, updateDocumentNonBlocking } from '@/firebase';
+import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { useLocation } from '@/hooks/use-location';
 
 interface PostCardProps {
@@ -58,6 +61,13 @@ const categoryColors: Record<Category, string> = {
     News: 'bg-indigo-100 text-indigo-800 border-indigo-300 dark:bg-indigo-900/50 dark:text-indigo-300 dark:border-indigo-700',
     Other: 'bg-gray-100 text-gray-800 border-gray-300 dark:bg-gray-700/50 dark:text-gray-300 dark:border-gray-600',
 };
+
+const statusInfo = {
+  open: { icon: <Circle className="h-4 w-4" />, text: 'Open', color: 'text-gray-500' },
+  in_progress: { icon: <Wrench className="h-4 w-4" />, text: 'In Progress', color: 'text-blue-500 animate-pulse' },
+  resolved: { icon: <CheckCircle2 className="h-4 w-4" />, text: 'Resolved', color: 'text-green-500' },
+};
+
 
 export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
   const { toast } = useToast();
@@ -146,7 +156,15 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
         }
 
         const newVolunteerCount = postDoc.data().volunteers + (isVolunteered ? -1 : 1);
-        transaction.update(postRef, { volunteers: newVolunteerCount });
+        let postUpdates: any = { volunteers: newVolunteerCount };
+
+        if (!isVolunteered && newVolunteerCount === 1) {
+            postUpdates.status = 'in_progress';
+        } else if (isVolunteered && newVolunteerCount === 0) {
+            postUpdates.status = 'open';
+        }
+        
+        transaction.update(postRef, postUpdates);
 
         if (isVolunteered) {
             transaction.delete(volunteerRef);
@@ -174,11 +192,23 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
     });
   };
 
-  const urgencyClass = post.urgency === 'high' ? 'border-destructive border-2 animate-pulse-border' : '';
+  const handleMarkAsResolved = () => {
+    if (!user || !firestore || user.uid !== post.authorId) return;
 
+    const postRef = doc(firestore, 'posts', post.id);
+    updateDocumentNonBlocking(postRef, { status: 'resolved' });
+
+    toast({
+        title: 'Post Resolved!',
+        description: 'Thank you for updating the community.',
+    });
+  }
+
+  const urgencyClass = post.urgency === 'high' ? 'border-destructive border-2 animate-pulse-border' : '';
+  const currentStatus = statusInfo[post.status || 'open'];
 
   return (
-    <Card className={cn("flex flex-col overflow-hidden shadow-md transition-shadow hover:shadow-xl", urgencyClass)}>
+    <Card className={cn("flex flex-col overflow-hidden shadow-md transition-shadow hover:shadow-xl", urgencyClass, post.status === 'resolved' && 'opacity-60 bg-muted/30')}>
       <CardHeader className="flex flex-row items-center gap-4 p-4">
         <Avatar>
           <AvatarImage src={author?.avatarUrl} alt={author?.name} />
@@ -201,8 +231,7 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
           alt={post.title}
           fill
           sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-          className="object-cover"
-          data-ai-hint={post.imageHint}
+          className={cn("object-cover", post.status === 'resolved' && 'grayscale')}
         />
       </div>
       <CardContent className="flex-1 p-4">
@@ -211,6 +240,12 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
       </CardContent>
       <CardFooter className="flex flex-col items-start gap-4 bg-muted/50 p-4">
         <div className="flex w-full items-center justify-between text-sm text-muted-foreground">
+            <div className="flex items-center gap-2">
+                <div className={cn("flex items-center gap-1.5", currentStatus.color)}>
+                    {currentStatus.icon}
+                    <span className="font-semibold">{currentStatus.text}</span>
+                </div>
+            </div>
             <div className="flex items-center gap-1">
                 {isGlobalFeed ? (
                     <>
@@ -225,16 +260,26 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
                 )}
             </div>
         </div>
-        <div className="grid w-full grid-cols-2 gap-2">
-          <Button variant={isUpvoted ? "default" : "outline"} onClick={handleUpvote} disabled={!user}>
-            <ThumbsUp className="mr-2 h-4 w-4" />
-            Upvote ({post.upvotes})
-          </Button>
-          <Button variant={isVolunteered ? "secondary" : "outline"} className={isVolunteered ? 'bg-accent text-accent-foreground hover:bg-accent/90' : ''} onClick={handleVolunteer} disabled={!user}>
-            <HandHeart className="mr-2 h-4 w-4" />
-            I can help ({post.volunteers})
-          </Button>
-        </div>
+
+        {post.status !== 'resolved' && (
+          <div className="grid w-full grid-cols-2 gap-2">
+            <Button variant={isUpvoted ? "default" : "outline"} onClick={handleUpvote} disabled={!user}>
+              <ThumbsUp className="mr-2 h-4 w-4" />
+              Upvote ({post.upvotes})
+            </Button>
+            <Button variant={isVolunteered ? "secondary" : "outline"} className={isVolunteered ? 'bg-accent text-accent-foreground hover:bg-accent/90' : ''} onClick={handleVolunteer} disabled={!user}>
+              <HandHeart className="mr-2 h-4 w-4" />
+              I can help ({post.volunteers})
+            </Button>
+          </div>
+        )}
+
+        {user && user.uid === post.authorId && post.status === 'in_progress' && (
+            <Button variant="gooey" className="w-full bg-green-500 text-white hover:bg-green-600" onClick={handleMarkAsResolved}>
+                <CheckCircle2 className="mr-2 h-4 w-4" />
+                Mark as Resolved
+            </Button>
+        )}
       </CardFooter>
     </Card>
   );

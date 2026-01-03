@@ -87,6 +87,11 @@
           "type": "string",
           "description": "Timestamp of when the post was created.",
           "format": "date-time"
+        },
+        "status": {
+          "type": "string",
+          "description": "The current status of the post (e.g., open, in_progress, resolved).",
+          "enum": ["open", "in_progress", "resolved"]
         }
       },
       "required": [

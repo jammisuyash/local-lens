@@ -127,17 +127,27 @@ export default function CreatePostPage() {
       volunteers: 0,
       timestamp: new Date(),
       urgency: urgencyLevel,
+      status: 'open',
     };
 
-    const postsCollection = collection(firestore, 'posts');
-    addDocumentNonBlocking(postsCollection, newPost);
-    
-    toast({
-      title: 'Post Created!',
-      description: 'Your post is now live for the community to see.',
-    });
-    
-    router.push('/');
+    if (firestore) {
+      const postsCollection = collection(firestore, 'posts');
+      addDocumentNonBlocking(postsCollection, newPost);
+      
+      toast({
+        title: 'Post Created!',
+        description: 'Your post is now live for the community to see.',
+      });
+      
+      router.push('/');
+    } else {
+       toast({
+        variant: 'destructive',
+        title: 'Error',
+        description: 'Could not connect to the database. Please try again.',
+      });
+      setIsSubmitting(false);
+    }
   }
 
   if (!isClient || isUserLoading) {

@@ -10,6 +10,7 @@ export type Category =
   | 'Other';
 
 export type UrgencyLevel = 'low' | 'medium' | 'high';
+export type PostStatus = 'open' | 'in_progress' | 'resolved';
 
 export interface Post {
   id: string;
@@ -25,6 +26,7 @@ export interface Post {
   volunteers: number;
   timestamp: Timestamp | Date; // Allow both for client-side creation and Firestore data
   urgency?: UrgencyLevel;
+  status: PostStatus;
 }
 
 export interface PostWithDistance extends Post {
