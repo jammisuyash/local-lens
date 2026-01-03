@@ -137,12 +137,14 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
             throw "Post does not exist!";
         }
 
+        const currentUpvotes = postDoc.data().upvotes || 0;
+
         if (isUpvoted) {
             transaction.delete(upvoteRef);
-            transaction.update(postRef, { upvotes: postDoc.data().upvotes - 1 });
+            transaction.update(postRef, { upvotes: Math.max(0, currentUpvotes - 1) });
         } else {
             transaction.set(upvoteRef, { userId: user.uid, postId: post.id, timestamp: serverTimestamp() });
-            transaction.update(postRef, { upvotes: postDoc.data().upvotes + 1 });
+            transaction.update(postRef, { upvotes: currentUpvotes + 1 });
         }
       });
     } catch(e) {
@@ -165,33 +167,41 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
     const postRef = doc(firestore, 'posts', post.id);
 
     try {
-        const batch = writeBatch(firestore);
-
-        if (isVolunteered) {
-            batch.delete(volunteerRef);
-            batch.update(postRef, { 
-                volunteers: Math.max(0, post.volunteers - 1),
-                status: (post.volunteers - 1) <= 0 ? 'open' : 'in_progress',
-            });
-        } else {
-            batch.set(volunteerRef, { userId: user.uid, postId: post.id, latitude: location.latitude, longitude: location.longitude });
-            batch.update(postRef, { 
-                volunteers: post.volunteers + 1,
-                status: 'in_progress',
-            });
-
-            if (isUpvoted && upvoteRef) {
-                batch.delete(upvoteRef);
-                batch.update(postRef, { upvotes: Math.max(0, post.upvotes - 1) });
+        await runTransaction(firestore, async (transaction) => {
+            const postDoc = await transaction.get(postRef);
+            if (!postDoc.exists()) {
+                throw "Post does not exist!";
             }
-             toast({
-                title: "Thank you for volunteering!",
-                description: "Your help makes the community better.",
-            });
-        }
+            const data = postDoc.data();
+            const currentVolunteers = data.volunteers || 0;
+            const currentUpvotes = data.upvotes || 0;
 
-        await batch.commit();
-
+            if (isVolunteered) {
+                transaction.delete(volunteerRef);
+                const newVolunteerCount = Math.max(0, currentVolunteers - 1);
+                transaction.update(postRef, { 
+                    volunteers: newVolunteerCount,
+                    status: newVolunteerCount > 0 ? 'in_progress' : 'open',
+                });
+            } else {
+                transaction.set(volunteerRef, { userId: user.uid, postId: post.id, latitude: location.latitude, longitude: location.longitude });
+                transaction.update(postRef, { 
+                    volunteers: currentVolunteers + 1,
+                    status: 'in_progress',
+                });
+                
+                // If user had upvoted, remove upvote since volunteering is a stronger engagement
+                if (upvoteRef && (await transaction.get(upvoteRef)).exists()) {
+                    transaction.delete(upvoteRef);
+                    transaction.update(postRef, { upvotes: Math.max(0, currentUpvotes - 1) });
+                }
+                
+                toast({
+                    title: "Thank you for volunteering!",
+                    description: "Your help makes the community better.",
+                });
+            }
+        });
     } catch (e) {
         console.error("Volunteer transaction failed: ", e);
         toast({ variant: 'destructive', title: 'Error', description: 'Could not process your request.'})
@@ -230,7 +240,7 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
 
   const urgencyClass = post.urgency === 'high' && post.status !== 'resolved' ? 'border-destructive border-2 animate-pulse-border' : '';
   const currentStatus = statusInfo[post.status || 'open'];
-  const canMarkAsResolved = (isVolunteered || (user && user.uid === post.authorId)) && post.status === 'in_progress';
+  const canMarkAsResolved = user && (isVolunteered || user.uid === post.authorId) && post.status === 'in_progress';
 
   return (
     <Card className={cn("flex flex-col overflow-hidden shadow-md transition-shadow hover:shadow-xl", urgencyClass, post.status === 'resolved' && 'bg-muted/30')}>
@@ -316,7 +326,7 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
         )}
 
         {canMarkAsResolved && (
-            <Button variant="gooey" className="w-full bg-green-500 text-white hover:bg-green-600" onClick={() => setIsResolveDialogOpen(true)}>
+            <Button variant="default" className="w-full bg-green-500 text-white hover:bg-green-600" onClick={() => setIsResolveDialogOpen(true)}>
                 <CheckCircle2 className="mr-2 h-4 w-4" />
                 Mark as Resolved
             </Button>
