@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useFirestore, useUser, setDocumentNonBlocking, useCollection, useMemoFirebase } from '@/firebase';
-import { doc, collection, query, where, getDocs, writeBatch } from 'firebase/firestore';
+import { doc, collection, query, where } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { useRouter } from 'next/navigation';
 import { HandHeart, Loader, MapPin } from 'lucide-react';
@@ -29,7 +29,6 @@ export default function VolunteerHubPage() {
 
   const volunteersQuery = useMemoFirebase(() => {
     if (!firestore) return null;
-    // This query now matches the security rule `where('isVolunteer', '==', true)`
     return query(collection(firestore, 'users'), where('isVolunteer', '==', true));
   }, [firestore]);
 
