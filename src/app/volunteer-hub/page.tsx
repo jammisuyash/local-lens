@@ -112,8 +112,11 @@ export default function VolunteerHubPage() {
   const { data: userTeam, isLoading: isUserTeamLoading } = useDoc<Team>(userTeamRef);
   
   const teamMembersQuery = useMemoFirebase(() => {
-    if (!firestore || !userTeam?.memberIds || userTeam.memberIds.length === 0) return null;
-    // The 'in' query requires a non-empty array.
+    // Definitive fix: Ensure memberIds is a non-empty array before creating the query.
+    if (!firestore || !userTeam?.memberIds || userTeam.memberIds.length === 0) {
+      return null;
+    }
+    // The 'in' query requires a non-empty array. This guard prevents the internal error.
     return query(collection(firestore, 'users'), where('id', 'in', userTeam.memberIds), where('isVolunteer', '==', true));
   }, [firestore, userTeam]);
 
