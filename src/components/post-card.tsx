@@ -63,7 +63,7 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
   const { user } = useUser();
   const firestore = useFirestore();
 
-  const authorRef = useMemoFirebase(() => user ? doc(firestore, 'users', post.userId) : null, [firestore, post.userId]);
+  const authorRef = useMemoFirebase(() => user ? doc(firestore, 'users', post.authorId) : null, [firestore, post.authorId]);
   const { data: author } = useDoc(authorRef);
   
   const upvoteRef = useMemoFirebase(() => user ? doc(firestore, 'posts', post.id, 'upvotes', user.uid) : null, [firestore, post.id, user]);

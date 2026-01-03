@@ -13,7 +13,7 @@ export type UrgencyLevel = 'low' | 'medium' | 'high';
 
 export interface Post {
   id: string;
-  userId: string;
+  authorId: string;
   category: Category;
   title: string;
   description: string;

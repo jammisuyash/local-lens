@@ -68,8 +68,7 @@ export default function CreatePostPage() {
 
   useEffect(() => {
     setIsClient(true);
-    getLocation();
-  }, [getLocation]);
+  }, []);
 
   useEffect(() => {
     if (!isUserLoading && !user) {
@@ -116,7 +115,7 @@ export default function CreatePostPage() {
       const randomImage = PlaceHolderImages[Math.floor(Math.random() * PlaceHolderImages.length)];
 
       const newPost: Omit<Post, 'id'> = {
-        userId: user.uid,
+        authorId: user.uid,
         category: values.category,
         title: values.title,
         description: values.description,
