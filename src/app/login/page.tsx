@@ -74,7 +74,7 @@ export default function LoginPage() {
     setIsLoading(true);
     try {
       await createUserWithEmailAndPassword(auth, email, password);
-       // Auth state change will trigger redirect in useUser effect
+       router.push('/welcome');
     } catch (error: any) {
         toast({
             variant: 'destructive',
@@ -121,7 +121,7 @@ export default function LoginPage() {
     setIsLoading(true);
     try {
       await confirmationResult.confirm(otp);
-      // User is signed in, redirection will be handled by useEffect
+      router.push('/welcome');
     } catch (error: any) {
       toast({
         variant: "destructive",
