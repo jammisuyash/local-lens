@@ -57,7 +57,7 @@ export default function Header() {
           
           {!isUserLoading && (
             <>
-              {user && userProfile ? (
+              {user ? (
                  <div className='flex items-center gap-2'>
                     <Button asChild>
                       <Link href="/create-post">
