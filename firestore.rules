@@ -117,7 +117,7 @@ service cloud.firestore {
       // This rule allows listing users if the query specifically filters for volunteers,
       // OR if it queries for a specific list of user IDs. This supports both the
       // 'All Volunteers' list and the 'Team Members' list in the Volunteer Hub.
-      allow list: if isSignedIn() && (request.query.keys_only || (request.query.where.isVolunteer == true || 'id' in request.query.where));
+      allow list: if isSignedIn() && (request.query.get('isVolunteer') == true || request.query.get('id') != null);
     }
 
     // ----------------------------------------------------------------------
