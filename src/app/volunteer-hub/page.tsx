@@ -110,15 +110,12 @@ export default function VolunteerHubPage() {
   const { data: userTeam, isLoading: isUserTeamLoading } = useDoc<Team>(userTeamRef);
   
   const teamMembersQuery = useMemoFirebase(() => {
-    // Strict check: ensure userTeam and a non-empty memberIds array exist.
     if (!firestore || !userTeam?.memberIds || userTeam.memberIds.length === 0) {
       return null;
     }
-    // This query now includes the 'isVolunteer' clause to satisfy security rules.
     return query(
       collection(firestore, 'users'), 
-      where('id', 'in', userTeam.memberIds),
-      where('isVolunteer', '==', true)
+      where('id', 'in', userTeam.memberIds)
     );
   }, [firestore, userTeam]);
 
@@ -211,10 +208,8 @@ export default function VolunteerHubPage() {
     const teamRef = doc(firestore, 'teams', userTeam.id);
     const batch = writeBatch(firestore);
 
-    // This updates the user's document to remove their team association.
     batch.update(userDocRef, { teamId: null });
 
-    // If the user is the last member, delete the team. Otherwise, just remove them.
     if (userTeam.memberIds.length <= 1) {
         batch.delete(teamRef);
     } else {
@@ -491,3 +486,5 @@ export default function VolunteerHubPage() {
     </div>
   );
 }
+
+    
