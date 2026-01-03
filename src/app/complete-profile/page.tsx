@@ -16,10 +16,11 @@ import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useRouter } from 'next/navigation';
-import { Loader } from 'lucide-react';
+import { Loader, MapPin } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useFirestore, useUser, setDocumentNonBlocking, useDoc, useMemoFirebase } from '@/firebase';
 import { doc } from 'firebase/firestore';
+import { useLocation } from '@/hooks/use-location';
 
 const formSchema = z.object({
   name: z.string().min(2, {
@@ -34,6 +35,7 @@ export default function CompleteProfilePage() {
   
   const firestore = useFirestore();
   const { user, isUserLoading } = useUser();
+  const { location, error: locationError } = useLocation();
 
   const userDocRef = useMemoFirebase(() => {
     if (!user || !firestore) return null;
@@ -75,11 +77,16 @@ export default function CompleteProfilePage() {
     
     const userDocRef = doc(firestore, 'users', user.uid);
     
-    const userData = {
+    const userData: any = {
       id: user.uid,
       name: values.name,
       email: user.email,
     };
+
+    if (location) {
+      userData.latitude = location.latitude;
+      userData.longitude = location.longitude;
+    }
 
     setDocumentNonBlocking(userDocRef, userData, { merge: true });
 
@@ -105,7 +112,7 @@ export default function CompleteProfilePage() {
         <CardHeader>
           <CardTitle className="font-headline text-2xl">Complete Your Profile</CardTitle>
           <CardDescription>
-            Welcome! Please enter your name to continue.
+            Welcome! Please enter your name to continue. Your location helps us find nearby community issues.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -124,6 +131,16 @@ export default function CompleteProfilePage() {
                   </FormItem>
                 )}
               />
+
+              <FormItem>
+                <FormLabel>Location</FormLabel>
+                <div className="flex items-center gap-2 rounded-md border border-dashed p-3 text-muted-foreground">
+                  <MapPin className="h-5 w-5 text-primary" />
+                  {location && <span className="text-sm">Your location is successfully tagged.</span>}
+                  {locationError && <span className="text-sm text-destructive">Could not get location: {locationError.message}</span>}
+                  {!location && !locationError && <span className="text-sm">Getting your location...</span>}
+                </div>
+              </FormItem>
 
               <Button type="submit" disabled={isSubmitting}>
                 {isSubmitting && <Loader className="mr-2 h-4 w-4 animate-spin" />}
