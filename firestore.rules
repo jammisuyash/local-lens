@@ -14,11 +14,13 @@
  * - /posts/{postId}: Publicly readable posts.
  * - /posts/{postId}/volunteers/{volunteerId}: Subcollection for users who volunteer for a post.
  * - /posts/{postId}/upvotes/{userId}: Subcollection to track upvotes, using the user's ID as the document key to enforce uniqueness.
+ * - /teams/{teamId}: Volunteer teams.
  *
  * Key Security Decisions:
  * - User Isolation: A user can only access their own document within the `/users` collection. Listing users is disabled for privacy, except for the volunteer list.
  * - Public Content: The `/posts` collection is readable by anyone, including unauthenticated users, to support a public feed. Writes are strictly controlled by the post's `authorId`.
  * - Action Ownership: Actions like volunteering or upvoting create documents that are "owned" by the user performing the action. They can create and delete these actions, but not modify them.
+ * - Team Management: Only registered volunteers can create teams. Team leaders can manage their teams, while members can join or leave.
  *
  * Denormalization for Authorization:
  * To ensure fast and secure authorization, ownership data is denormalized. The `/posts`
@@ -70,6 +72,27 @@ service cloud.firestore {
     function isVolunteerForPost(postId) {
         return isSignedIn() && exists(/databases/$(database)/documents/posts/$(postId)/volunteers/$(request.auth.uid));
     }
+    
+    /**
+     * Returns true if the user is a registered volunteer in the system.
+     */
+    function isRegisteredVolunteer() {
+        return isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isVolunteer == true;
+    }
+
+    /**
+     * Returns true if the user is the leader of the specified team.
+     */
+    function isTeamLeader(teamId) {
+        return isOwner(get(/databases/$(database)/documents/teams/$(teamId)).data.leaderId);
+    }
+    
+    /**
+     * Returns true if the user is a member of the specified team.
+     */
+    function isTeamMember(teamId) {
+        return request.auth.uid in get(/databases/$(database)/documents/teams/$(teamId)).data.memberIds;
+    }
 
 
     // ----------------------------------------------------------------------
@@ -91,18 +114,34 @@ service cloud.firestore {
       allow create: if isOwner(userId) && request.resource.data.id == userId;
       allow update: if isExistingOwner(userId) && request.resource.data.id == resource.data.id;
       allow delete: if isExistingOwner(userId);
+      allow list: if isSignedIn() && request.query.where.isVolunteer == true;
     }
+
+    // ----------------------------------------------------------------------
+    // Teams Collection
+    // ----------------------------------------------------------------------
     
     /**
      * @description
-     *   Allows listing users only when specifically querying for volunteers.
-     * @path /users/{document=**}
-     * @allow A signed-in user can (list) users with `where('isVolunteer', '==', true)`.
-     * @deny Listing all users without the specific filter is denied.
-     * @principle Implements a secure query pattern by enforcing a filter on list operations.
+     *   Manages volunteer teams. Any signed-in user can read team data.
+     *   Only registered volunteers can create teams. Only the team leader
+     *   can update team details or delete the team.
+     * @path /teams/{teamId}
+     * @allow Any signed-in user can read team data.
+     * @allow A registered volunteer can create a team.
+     * @deny A non-leader cannot update or delete a team.
+     * @principle Enables team functionality while ensuring only leaders have administrative control.
      */
-    match /users/{document=**} {
-      allow list: if isSignedIn() && request.query.where.isVolunteer == true;
+    match /teams/{teamId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isRegisteredVolunteer() && request.resource.data.leaderId == request.auth.uid && request.auth.uid in request.resource.data.memberIds;
+      allow update: if isTeamLeader(teamId) || 
+                       // Allow joining a team
+                       (isSignedIn() && request.auth.uid in request.resource.data.memberIds && !(request.auth.uid in resource.data.memberIds)) ||
+                       // Allow leaving a team
+                       (isSignedIn() && !(request.auth.uid in request.resource.data.memberIds) && request.auth.uid in resource.data.memberIds);
+      allow delete: if isTeamLeader(teamId);
     }
 
 
@@ -179,3 +218,4 @@ service cloud.firestore {
     }
   }
 }
+

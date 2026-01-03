@@ -45,6 +45,17 @@ export interface User {
   latitude?: number;
   longitude?: number;
   isVolunteer?: boolean;
+  teamId?: string;
+}
+
+export interface Team {
+  id: string;
+  name: string;
+  description: string;
+  leaderId: string;
+  latitude: number;
+  longitude: number;
+  memberIds: string[];
 }
 
 
