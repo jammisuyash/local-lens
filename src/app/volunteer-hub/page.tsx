@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -202,15 +203,18 @@ export default function VolunteerHubPage() {
 
     const teamRef = doc(firestore, 'teams', userTeam.id);
 
-    const batch = writeBatch(firestore);
-    batch.update(teamRef, { memberIds: arrayRemove(user.uid) });
-    batch.update(userDocRef, { teamId: null });
-
-    await batch.commit();
-    
-    // If the team is empty after leaving, delete the team document.
-    if (userTeam.memberIds.length === 1) {
-        deleteDocumentNonBlocking(teamRef);
+    // If the team will be empty after the user leaves, delete it. Otherwise, just remove the member.
+    if (userTeam.memberIds.length <= 1) {
+        // This is the last member, delete the whole team
+        const batch = writeBatch(firestore);
+        batch.delete(teamRef);
+        batch.update(userDocRef, { teamId: null });
+        await batch.commit();
+    } else {
+        const batch = writeBatch(firestore);
+        batch.update(teamRef, { memberIds: arrayRemove(user.uid) });
+        batch.update(userDocRef, { teamId: null });
+        await batch.commit();
     }
     
     toast({ title: 'You have left the team.' });
@@ -482,5 +486,7 @@ export default function VolunteerHubPage() {
     </div>
   );
 }
+
+    
 
     
