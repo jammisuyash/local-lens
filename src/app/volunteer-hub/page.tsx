@@ -112,7 +112,8 @@ export default function VolunteerHubPage() {
   const { data: userTeam, isLoading: isUserTeamLoading } = useDoc<Team>(userTeamRef);
   
   const teamMembersQuery = useMemoFirebase(() => {
-    if (!firestore || !userTeam || !userTeam.memberIds || userTeam.memberIds.length === 0) return null;
+    if (!firestore || !userTeam?.memberIds || userTeam.memberIds.length === 0) return null;
+    // The 'in' query requires a non-empty array.
     return query(collection(firestore, 'users'), where('id', 'in', userTeam.memberIds), where('isVolunteer', '==', true));
   }, [firestore, userTeam]);
 
@@ -487,9 +488,3 @@ export default function VolunteerHubPage() {
     </div>
   );
 }
-
-    
-
-    
-
-    
