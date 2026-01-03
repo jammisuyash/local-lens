@@ -26,7 +26,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useRouter } from 'next/navigation';
 import type { Category, Post } from '@/lib/types';
-import { Loader, MapPin, Upload } from 'lucide-react';
+import { Loader, MapPin, Upload, FileCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useLocation } from '@/hooks/use-location';
@@ -62,6 +62,7 @@ export default function CreatePostPage() {
   const [isClient, setIsClient] = useState(false);
   const { location, error: locationError, getLocation } = useLocation();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
 
   const firestore = useFirestore();
   const { user, isUserLoading } = useUser();
@@ -247,11 +248,26 @@ export default function CreatePostPage() {
                     <FormLabel>Image</FormLabel>
                     <FormControl>
                       <div className="flex items-center gap-4">
-                        <label className="flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background hover:bg-accent hover:text-accent-foreground">
+                        <label className="flex h-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background hover:bg-accent hover:text-accent-foreground">
                             <Upload className="h-4 w-4" />
-                            <span>Upload an image</span>
-                            <Input type="file" className="sr-only" onChange={(e) => field.onChange(e.target.files)} />
+                            <span>{selectedFileName ? 'Change file' : 'Upload an image'}</span>
+                            <Input
+                              type="file"
+                              accept="image/*"
+                              className="sr-only"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                field.onChange(file);
+                                setSelectedFileName(file?.name || null);
+                              }}
+                            />
                         </label>
+                        {selectedFileName && (
+                          <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+                            <FileCheck className="h-5 w-5 shrink-0 text-green-500" />
+                            <span className="truncate">{selectedFileName}</span>
+                          </div>
+                        )}
                       </div>
                     </FormControl>
                     <FormMessage />
