@@ -109,6 +109,12 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
   
   const { data: author } = useDoc<User>(authorRef);
 
+  const userProfileRef = useMemo(() => {
+    if (!firestore || !user) return null;
+    return doc(firestore, 'users', user.uid);
+  }, [firestore, user]);
+  const { data: userProfile } = useDoc<User>(userProfileRef);
+
   const resolverRef = useMemo(() => {
     if (!firestore || !post.resolvedBy) return null;
     return doc(firestore, 'users', post.resolvedBy);
@@ -375,25 +381,41 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
       </Card>
       
       {/* Volunteer Confirmation Dialog */}
-      <AlertDialog open={isVolunteerDialogOpen} onOpenChange={setIsVolunteerDialogOpen}>
-          <AlertDialogContent>
-              <AlertDialogHeader>
-                  <AlertDialogTitle>Confirm Your Action</AlertDialogTitle>
-                  <AlertDialogDescription>
+      <Dialog open={isVolunteerDialogOpen} onOpenChange={setIsVolunteerDialogOpen}>
+          <DialogContent>
+              <DialogHeader>
+                  <DialogTitle>{isVolunteered ? "Confirm Withdrawal" : "Confirm You Can Help"}</DialogTitle>
+                   <DialogDescription>
                       {isVolunteered 
                           ? "Are you sure you want to withdraw your help for this issue?"
-                          : `Are you sure you want to volunteer for "${post.title}"? This lets the community know you're taking action.`
+                          : `Please confirm you want to volunteer for "${post.title}".`
                       }
-                  </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                  <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  <AlertDialogAction onClick={confirmVolunteer}>
-                      {isVolunteered ? "Yes, Withdraw" : "Yes, Volunteer"}
-                  </AlertDialogAction>
-              </AlertDialogFooter>
-          </AlertDialogContent>
-      </AlertDialog>
+                  </DialogDescription>
+              </DialogHeader>
+
+              {!isVolunteered && userProfile && (
+                <div className="flex items-center gap-4 rounded-md border border-dashed p-4 my-4">
+                    <Avatar className="h-16 w-16">
+                        <AvatarImage src={userProfile.avatarUrl} alt={userProfile.name} />
+                        <AvatarFallback>{userProfile.name?.charAt(0) || 'U'}</AvatarFallback>
+                    </Avatar>
+                    <div>
+                        <p className="font-semibold">{userProfile.name}</p>
+                        <p className="text-sm text-muted-foreground">{userProfile.email}</p>
+                    </div>
+                </div>
+              )}
+
+              <DialogFooter>
+                  <DialogClose asChild>
+                      <Button variant="outline">Cancel</Button>
+                  </DialogClose>
+                  <Button onClick={confirmVolunteer}>
+                      {isVolunteered ? "Yes, Withdraw Help" : "Yes, I Can Help"}
+                  </Button>
+              </DialogFooter>
+          </DialogContent>
+      </Dialog>
 
 
       {/* Resolve Issue Dialog */}
