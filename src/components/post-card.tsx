@@ -44,9 +44,20 @@ import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { PlaceHolderImages } from '@/lib/placeholder-images';
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import {
   ReactCompareSlider,
   ReactCompareSliderImage,
 } from 'react-compare-slider';
+import { verifyResolution } from '@/ai/ai-resolution-verification';
 
 interface PostCardProps {
   post: PostWithDistance;
@@ -86,6 +97,7 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
   const firestore = useFirestore();
   const { location } = useLocation();
   const [isResolveDialogOpen, setIsResolveDialogOpen] = useState(false);
+  const [isVolunteerDialogOpen, setIsVolunteerDialogOpen] = useState(false);
   const [resolvedImageFile, setResolvedImageFile] = useState<File | null>(null);
   const [resolvedImagePreview, setResolvedImagePreview] = useState<string | null>(null);
   const [isSubmittingResolution, setIsSubmittingResolution] = useState(false);
@@ -153,7 +165,7 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
     }
   };
 
-  const handleVolunteer = async () => {
+  const confirmVolunteer = async () => {
     if (!user || !volunteerRef || !firestore || !upvoteRef) return;
     if (!location) {
       toast({
@@ -213,13 +225,33 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
         console.error("Volunteer transaction failed: ", e);
         toast({ variant: 'destructive', title: 'Error', description: 'Could not process your request.'})
     }
+    setIsVolunteerDialogOpen(false);
   };
 
   const handleMarkAsResolved = async () => {
-    if (!user || !firestore || !resolvedImageFile) return;
+    if (!user || !firestore || !resolvedImageFile || !resolvedImagePreview) return;
 
     setIsSubmittingResolution(true);
 
+    // AI Verification Step
+    const { isResolved, reason } = await verifyResolution({
+      title: post.title,
+      description: post.description,
+      originalImage: post.imageUrl,
+      resolvedImage: resolvedImagePreview,
+    });
+
+    if (!isResolved) {
+      toast({
+        variant: "destructive",
+        title: "Resolution Not Verified",
+        description: `AI Verification Failed: "${reason}". Please upload a clearer photo of the resolved issue.`,
+        duration: 7000,
+      });
+      setIsSubmittingResolution(false);
+      return;
+    }
+    
     // In a real app, you would upload the image to Firebase Storage and get the URL.
     // For this prototype, we'll use a random placeholder image.
     const randomImage = PlaceHolderImages[Math.floor(Math.random() * PlaceHolderImages.length)];
@@ -227,7 +259,7 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
     const postRef = doc(firestore, 'posts', post.id);
     const resolutionData = {
         status: 'resolved' as const,
-        resolvedImageUrl: randomImage.imageUrl,
+        resolvedImageUrl: randomImage.imageUrl, // This would be the uploaded image URL
         resolvedBy: user.uid,
         resolvedTimestamp: serverTimestamp(),
     };
@@ -235,8 +267,8 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
     updateDocumentNonBlocking(postRef, resolutionData);
 
     toast({
-        title: 'Post Resolved!',
-        description: 'Thank you for updating the community and uploading proof!',
+        title: 'Resolution Verified!',
+        description: 'Thank you for updating the community!',
     });
     
     setIsSubmittingResolution(false);
@@ -250,102 +282,127 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
   const canMarkAsResolved = user && (isVolunteered || user.uid === post.authorId) && post.status === 'in_progress';
 
   return (
-    <Card className={cn("flex flex-col overflow-hidden shadow-md transition-shadow hover:shadow-xl", urgencyClass, post.status === 'resolved' && 'bg-muted/30')}>
-      <CardHeader className="flex flex-row items-center gap-4 p-4">
-        <Avatar>
-          <AvatarImage src={author?.avatarUrl} alt={author?.name} />
-          <AvatarFallback>{author?.name?.charAt(0) || 'U'}</AvatarFallback>
-        </Avatar>
-        <div className="flex-1">
-          <p className="font-semibold">{author?.name || 'Anonymous'}</p>
-          <p className="text-xs text-muted-foreground">
-            {post.timestamp ? formatDistanceToNow(post.timestamp, { addSuffix: true }) : 'Just now'}
-          </p>
-        </div>
-        <Badge variant="outline" className={cn("flex items-center gap-2", categoryColors[post.category])}>
-            {categoryIcons[post.category]}
-            {post.category}
-        </Badge>
-      </CardHeader>
-      
-      {post.status === 'resolved' && post.resolvedImageUrl ? (
-          <div className="aspect-video w-full">
-            <ReactCompareSlider
-              itemOne={<ReactCompareSliderImage src={post.imageUrl} alt="Before" />}
-              itemTwo={<ReactCompareSliderImage src={post.resolvedImageUrl} alt="After" />}
-              className="w-full h-full"
-            />
+    <>
+      <Card className={cn("flex flex-col overflow-hidden shadow-md transition-shadow hover:shadow-xl", urgencyClass, post.status === 'resolved' && 'bg-muted/30')}>
+        <CardHeader className="flex flex-row items-center gap-4 p-4">
+          <Avatar>
+            <AvatarImage src={author?.avatarUrl} alt={author?.name} />
+            <AvatarFallback>{author?.name?.charAt(0) || 'U'}</AvatarFallback>
+          </Avatar>
+          <div className="flex-1">
+            <p className="font-semibold">{author?.name || 'Anonymous'}</p>
+            <p className="text-xs text-muted-foreground">
+              {post.timestamp ? formatDistanceToNow(post.timestamp, { addSuffix: true }) : 'Just now'}
+            </p>
           </div>
-      ) : (
-        <div className="relative h-48 w-full">
-            <Image
-            src={post.imageUrl}
-            alt={post.title}
-            fill
-            sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-            className="object-cover"
-            />
-        </div>
-      )}
-
-
-      <CardContent className="flex-1 p-4">
-        <CardTitle className="mb-2 text-lg font-bold font-headline">{post.title}</CardTitle>
-        <CardDescription>{post.description}</CardDescription>
-      </CardContent>
-      <CardFooter className="flex flex-col items-start gap-4 bg-muted/50 p-4">
-        <div className="flex w-full items-center justify-between text-sm text-muted-foreground">
-            <div className="flex items-center gap-2">
-                <div className={cn("flex items-center gap-1.5", currentStatus.color)}>
-                    {currentStatus.icon}
-                    <span className="font-semibold">{currentStatus.text}</span>
-                    {post.status === 'resolved' && resolver && (
-                      <span className='ml-1 text-xs'>(by {resolver.name})</span>
-                    )}
-                </div>
+          <Badge variant="outline" className={cn("flex items-center gap-2", categoryColors[post.category])}>
+              {categoryIcons[post.category]}
+              {post.category}
+          </Badge>
+        </CardHeader>
+        
+        {post.status === 'resolved' && post.resolvedImageUrl ? (
+            <div className="aspect-video w-full">
+              <ReactCompareSlider
+                itemOne={<ReactCompareSliderImage src={post.imageUrl} alt="Before" />}
+                itemTwo={<ReactCompareSliderImage src={post.resolvedImageUrl} alt="After" />}
+                className="w-full h-full"
+              />
             </div>
-            <div className="flex items-center gap-1.5">
-                {isGlobalFeed ? (
-                    <>
-                        <Globe className="h-4 w-4 text-primary" />
-                        <span>Global</span>
-                    </>
-                ) : (
-                    <>
-                        <MapPin className="h-4 w-4 text-primary" />
-                        <span>{post.distance.toFixed(1)} km away</span>
-                    </>
-                )}
-            </div>
-        </div>
-
-        {post.status !== 'resolved' && (
-          <div className="grid w-full grid-cols-2 gap-2">
-            <Button variant={isUpvoted ? "default" : "outline"} onClick={handleUpvote} disabled={!user || isVolunteered}>
-              <ThumbsUp className="mr-2 h-4 w-4" />
-              Upvote ({post.upvotes})
-            </Button>
-            <Button variant={isVolunteered ? "secondary" : "outline"} className={isVolunteered ? 'bg-accent text-accent-foreground hover:bg-accent/90' : ''} onClick={handleVolunteer} disabled={!user}>
-              <HandHeart className="mr-2 h-4 w-4" />
-              I can help ({post.volunteers})
-            </Button>
+        ) : (
+          <div className="relative h-48 w-full">
+              <Image
+              src={post.imageUrl}
+              alt={post.title}
+              fill
+              sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+              className="object-cover"
+              />
           </div>
         )}
 
-        {canMarkAsResolved && (
-            <Button variant="default" className="w-full bg-green-500 text-white hover:bg-green-600" onClick={() => setIsResolveDialogOpen(true)}>
-                <CheckCircle2 className="mr-2 h-4 w-4" />
-                Mark as Resolved
-            </Button>
-        )}
-      </CardFooter>
+
+        <CardContent className="flex-1 p-4">
+          <CardTitle className="mb-2 text-lg font-bold font-headline">{post.title}</CardTitle>
+          <CardDescription>{post.description}</CardDescription>
+        </CardContent>
+        <CardFooter className="flex flex-col items-start gap-4 bg-muted/50 p-4">
+          <div className="flex w-full items-center justify-between text-sm text-muted-foreground">
+              <div className="flex items-center gap-2">
+                  <div className={cn("flex items-center gap-1.5", currentStatus.color)}>
+                      {currentStatus.icon}
+                      <span className="font-semibold">{currentStatus.text}</span>
+                      {post.status === 'resolved' && resolver && (
+                        <span className='ml-1 text-xs'>(by {resolver.name})</span>
+                      )}
+                  </div>
+              </div>
+              <div className="flex items-center gap-1.5">
+                  {isGlobalFeed ? (
+                      <>
+                          <Globe className="h-4 w-4 text-primary" />
+                          <span>Global</span>
+                      </>
+                  ) : (
+                      <>
+                          <MapPin className="h-4 w-4 text-primary" />
+                          <span>{post.distance.toFixed(1)} km away</span>
+                      </>
+                  )}
+              </div>
+          </div>
+
+          {post.status !== 'resolved' && (
+            <div className="grid w-full grid-cols-2 gap-2">
+              <Button variant={isUpvoted ? "default" : "outline"} onClick={handleUpvote} disabled={!user || isVolunteered}>
+                <ThumbsUp className="mr-2 h-4 w-4" />
+                Upvote ({post.upvotes})
+              </Button>
+              <Button variant={isVolunteered ? "secondary" : "outline"} className={isVolunteered ? 'bg-accent text-accent-foreground hover:bg-accent/90' : ''} onClick={() => setIsVolunteerDialogOpen(true)} disabled={!user}>
+                <HandHeart className="mr-2 h-4 w-4" />
+                {isVolunteered ? 'Un-volunteer' : 'I can help'} ({post.volunteers})
+              </Button>
+            </div>
+          )}
+
+          {canMarkAsResolved && (
+              <Button variant="default" className="w-full bg-green-500 text-white hover:bg-green-600" onClick={() => setIsResolveDialogOpen(true)}>
+                  <CheckCircle2 className="mr-2 h-4 w-4" />
+                  Mark as Resolved
+              </Button>
+          )}
+        </CardFooter>
+      </Card>
       
+      {/* Volunteer Confirmation Dialog */}
+      <AlertDialog open={isVolunteerDialogOpen} onOpenChange={setIsVolunteerDialogOpen}>
+          <AlertDialogContent>
+              <AlertDialogHeader>
+                  <AlertDialogTitle>Confirm Your Action</AlertDialogTitle>
+                  <AlertDialogDescription>
+                      {isVolunteered 
+                          ? "Are you sure you want to withdraw your help for this issue?"
+                          : `Are you sure you want to volunteer for "${post.title}"? This lets the community know you're taking action.`
+                      }
+                  </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction onClick={confirmVolunteer}>
+                      {isVolunteered ? "Yes, Withdraw" : "Yes, Volunteer"}
+                  </AlertDialogAction>
+              </AlertDialogFooter>
+          </AlertDialogContent>
+      </AlertDialog>
+
+
+      {/* Resolve Issue Dialog */}
       <Dialog open={isResolveDialogOpen} onOpenChange={setIsResolveDialogOpen}>
         <DialogContent>
             <DialogHeader>
                 <DialogTitle>Mark Issue as Resolved</DialogTitle>
                 <DialogDescription>
-                    Thank you for your help! Please upload a photo showing the resolved issue to close this post.
+                    Thank you for your help! Please upload a photo showing the resolved issue to close this post. It will be verified by our AI.
                 </DialogDescription>
             </DialogHeader>
             <div className="grid gap-4 py-4">
@@ -378,12 +435,11 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
                 </DialogClose>
                 <Button onClick={handleMarkAsResolved} disabled={!resolvedImageFile || isSubmittingResolution}>
                     {isSubmittingResolution && <Loader className="mr-2 h-4 w-4 animate-spin" />}
-                    Submit Resolution
+                    Submit for Verification
                 </Button>
             </DialogFooter>
         </DialogContent>
       </Dialog>
-
-    </Card>
+    </>
   );
 }
