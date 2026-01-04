@@ -154,7 +154,7 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
   };
 
   const handleVolunteer = async () => {
-    if (!user || !volunteerRef || !firestore) return;
+    if (!user || !volunteerRef || !firestore || !upvoteRef) return;
     if (!location) {
       toast({
         variant: 'destructive',
@@ -168,15 +168,21 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
 
     try {
         await runTransaction(firestore, async (transaction) => {
+            // --- ALL READS MUST GO FIRST ---
             const postDoc = await transaction.get(postRef);
+            const userUpvotedDoc = await transaction.get(upvoteRef);
+            
             if (!postDoc.exists()) {
                 throw "Post does not exist!";
             }
+            
             const data = postDoc.data();
             const currentVolunteers = data.volunteers || 0;
             const currentUpvotes = data.upvotes || 0;
 
+            // --- ALL WRITES MUST GO AFTER READS ---
             if (isVolunteered) {
+                // User is un-volunteering
                 transaction.delete(volunteerRef);
                 const newVolunteerCount = Math.max(0, currentVolunteers - 1);
                 transaction.update(postRef, { 
@@ -184,6 +190,7 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
                     status: newVolunteerCount > 0 ? 'in_progress' : 'open',
                 });
             } else {
+                // User is volunteering
                 transaction.set(volunteerRef, { id: user.uid, userId: user.uid, postId: post.id, latitude: location.latitude, longitude: location.longitude });
                 transaction.update(postRef, { 
                     volunteers: currentVolunteers + 1,
@@ -191,7 +198,7 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
                 });
                 
                 // If user had upvoted, remove upvote since volunteering is a stronger engagement
-                if (upvoteRef && (await transaction.get(upvoteRef)).exists()) {
+                if (userUpvotedDoc.exists()) {
                     transaction.delete(upvoteRef);
                     transaction.update(postRef, { upvotes: Math.max(0, currentUpvotes - 1) });
                 }
