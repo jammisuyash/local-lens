@@ -184,7 +184,7 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
                     status: newVolunteerCount > 0 ? 'in_progress' : 'open',
                 });
             } else {
-                transaction.set(volunteerRef, { userId: user.uid, postId: post.id, latitude: location.latitude, longitude: location.longitude });
+                transaction.set(volunteerRef, { id: user.uid, userId: user.uid, postId: post.id, latitude: location.latitude, longitude: location.longitude });
                 transaction.update(postRef, { 
                     volunteers: currentVolunteers + 1,
                     status: 'in_progress',
