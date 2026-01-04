@@ -19,10 +19,11 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import CommunityHub from '@/components/community-hub';
+import LandingPage from '@/components/landing-page';
 
 import { useLocation } from '@/hooks/use-location';
-import { useCollection, useFirestore } from '@/firebase';
-import type { Post, PostWithDistance, SortType, User } from '@/lib/types';
+import { useCollection, useFirestore, useUser } from '@/firebase';
+import type { Post, PostWithDistance, SortType, User as AppUser } from '@/lib/types';
 import { calculateDistance } from '@/lib/utils';
 import { prioritizePosts } from '@/ai/flows/prioritize';
 
@@ -30,6 +31,7 @@ const POST_RADIUS_KM = 10;
 const GLOBAL_FEED_POST_LIMIT = 50;
 
 export default function Home(): ReactElement {
+  const { user, isUserLoading: isAuthLoading } = useUser();
   const { location, error: locationError, getLocation } = useLocation();
   const firestore = useFirestore();
 
@@ -60,11 +62,11 @@ export default function Home(): ReactElement {
   const { data: allPosts, isLoading: isLoadingPosts, error: postsError } =
     useCollection<Post>(postsQuery);
   const { data: volunteers, isLoading: isLoadingVolunteers } =
-    useCollection<User>(volunteersQuery);
+    useCollection<AppUser>(volunteersQuery);
 
   // 🔹 Effect to process and sort data when dependencies change
   useEffect(() => {
-    if (isLoadingPosts) {
+    if (!user || isLoadingPosts) {
       setIsProcessing(true);
       return;
     }
@@ -142,11 +144,11 @@ export default function Home(): ReactElement {
     return () => {
       cancelled = true;
     };
-  }, [allPosts, location, sortType, isLoadingPosts]);
+  }, [allPosts, location, sortType, isLoadingPosts, user]);
 
-  const isLoading = isLoadingPosts || isProcessing || isLoadingVolunteers;
+  const isLoading = isAuthLoading || (user && (isLoadingPosts || isProcessing || isLoadingVolunteers));
 
-  // 🔹 Loading skeleton
+  // 🔹 Loading skeleton for authenticated experience
   if (isLoading) {
     return (
       <div className="container mx-auto max-w-6xl p-4 lg:p-8">
@@ -173,7 +175,13 @@ export default function Home(): ReactElement {
       </div>
     );
   }
+  
+  // If user is not logged in, show the landing page
+  if (!user) {
+    return <LandingPage />;
+  }
 
+  // Authenticated user experience
   return (
     <div className="container mx-auto max-w-6xl p-4 lg:p-8">
       <div className="lg:grid lg:grid-cols-3 lg:gap-8">
