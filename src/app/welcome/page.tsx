@@ -10,23 +10,29 @@ export default function WelcomePage() {
   useEffect(() => {
     const timer = setTimeout(() => {
       router.push('/complete-profile');
-    }, 2500); // 2.5-second delay
+    }, 3000); // 3-second delay to let the animation play out
 
     return () => clearTimeout(timer);
   }, [router]);
 
   return (
-    <div className="flex h-screen flex-col items-center justify-center gap-6 bg-background">
+    <div className="flex h-screen flex-col items-center justify-center gap-6 bg-background overflow-hidden">
       <div 
         style={{ animationFillMode: 'forwards' }}
-        className="flex animate-in fade-in zoom-in-50 duration-1000 items-center gap-4 text-4xl font-bold font-headline"
+        className="flex animate-in fade-in zoom-in-75 duration-1500 items-center gap-4 text-4xl font-bold font-headline"
       >
-        <Logo className="h-10 w-10 text-primary" />
+        <Logo className="h-12 w-12 text-primary" />
+        <span className="sr-only">LocalLens</span>
+      </div>
+      <div 
+        style={{ animationFillMode: 'forwards' }}
+        className="flex animate-in fade-in slide-in-from-bottom-10 duration-1000 delay-1000 items-center gap-4 text-4xl font-bold font-headline"
+      >
         <span>LocalLens</span>
       </div>
       <p 
         style={{ animationFillMode: 'forwards' }}
-        className="animate-in fade-in slide-in-from-bottom-8 duration-1000 delay-500 text-lg text-muted-foreground"
+        className="animate-in fade-in slide-in-from-bottom-8 duration-1000 delay-2000 text-lg text-muted-foreground"
       >
         Welcome! Let's get you set up.
       </p>
