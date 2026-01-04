@@ -4,17 +4,25 @@ import type { ReactElement } from 'react';
 import { useState, useEffect, useMemo } from 'react';
 import { AlertCircle, MapPinOff } from 'lucide-react';
 import Link from 'next/link';
-import { collection, query, orderBy, limit, Timestamp } from 'firebase/firestore';
+import {
+  collection,
+  query,
+  orderBy,
+  limit,
+  Timestamp,
+  where,
+} from 'firebase/firestore';
 
 import PostCard from '@/components/post-card';
 import FeedControls from '@/components/feed-controls';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import CommunityHub from '@/components/community-hub';
 
 import { useLocation } from '@/hooks/use-location';
 import { useCollection, useFirestore } from '@/firebase';
-import type { Post, PostWithDistance, SortType } from '@/lib/types';
+import type { Post, PostWithDistance, SortType, User } from '@/lib/types';
 import { calculateDistance } from '@/lib/utils';
 import { prioritizePosts } from '@/ai/flows/prioritize';
 
@@ -30,7 +38,7 @@ export default function Home(): ReactElement {
   const [finalPosts, setFinalPosts] = useState<PostWithDistance[]>([]);
   const [isProcessing, setIsProcessing] = useState(true);
 
-  // 🔹 Firestore query
+  // 🔹 Firestore queries
   const postsQuery = useMemo(() => {
     if (!firestore) return null;
     return query(
@@ -40,12 +48,19 @@ export default function Home(): ReactElement {
     );
   }, [firestore]);
 
+  const volunteersQuery = useMemo(() => {
+    if (!firestore) return null;
+    return query(
+      collection(firestore, 'users'),
+      where('isVolunteer', '==', true)
+    );
+  }, [firestore]);
+
   // 🔹 Raw data fetching from Firestore
-  const {
-    data: allPosts,
-    isLoading: isLoadingPosts,
-    error: postsError,
-  } = useCollection<Post>(postsQuery);
+  const { data: allPosts, isLoading: isLoadingPosts, error: postsError } =
+    useCollection<Post>(postsQuery);
+  const { data: volunteers, isLoading: isLoadingVolunteers } =
+    useCollection<User>(volunteersQuery);
 
   // 🔹 Effect to process and sort data when dependencies change
   useEffect(() => {
@@ -53,11 +68,11 @@ export default function Home(): ReactElement {
       setIsProcessing(true);
       return;
     }
-    
+
     if (!allPosts) {
-        setFinalPosts([]);
-        setIsProcessing(false);
-        return;
+      setFinalPosts([]);
+      setIsProcessing(false);
+      return;
     }
 
     let cancelled = false;
@@ -111,7 +126,7 @@ export default function Home(): ReactElement {
           break;
         case 'priority':
         default:
-           // The prioritizePosts function can be sync or async, handled correctly.
+          // The prioritizePosts function can be sync or async, handled correctly.
           sorted = await Promise.resolve(prioritizePosts(sorted));
           break;
       }
@@ -128,83 +143,114 @@ export default function Home(): ReactElement {
       cancelled = true;
     };
   }, [allPosts, location, sortType, isLoadingPosts]);
-  
+
+  const isLoading = isLoadingPosts || isProcessing || isLoadingVolunteers;
+
   // 🔹 Loading skeleton
-  if (isLoadingPosts || isProcessing) {
+  if (isLoading) {
     return (
-      <div className="container mx-auto max-w-lg p-4">
-        <div className="my-6 flex justify-between items-center">
-          <Skeleton className="h-10 w-48" />
-          <Skeleton className="h-10 w-64" />
-        </div>
-        <div className="grid gap-6">
-          {[...Array(3)].map((_, i) => (
-            <div key={i} className="space-y-3 rounded-lg border p-4">
-              <Skeleton className="h-48 w-full rounded-md" />
-              <Skeleton className="h-6 w-3/4" />
-              <Skeleton className="h-4 w-full" />
+      <div className="container mx-auto max-w-6xl p-4 lg:p-8">
+        <div className="lg:grid lg:grid-cols-3 lg:gap-8">
+          <div className="lg:col-span-2">
+            <div className="my-6 flex justify-between items-center">
+              <Skeleton className="h-10 w-48" />
+              <Skeleton className="h-10 w-64" />
             </div>
-          ))}
+            <div className="grid gap-6">
+              {[...Array(3)].map((_, i) => (
+                <div key={i} className="space-y-3 rounded-lg border p-4">
+                  <Skeleton className="h-48 w-full rounded-md" />
+                  <Skeleton className="h-6 w-3/4" />
+                  <Skeleton className="h-4 w-full" />
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="hidden lg:block">
+            <Skeleton className="h-96 w-full mt-20" />
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="container mx-auto max-w-lg p-4">
-      {locationError && (
-        <Alert variant="default" className="mb-6 bg-yellow-50 border-yellow-200 text-yellow-800 dark:bg-yellow-900/30 dark:border-yellow-800 dark:text-yellow-300 [&>svg]:text-yellow-600 dark:[&>svg]:text-yellow-400">
-           <AlertCircle className="h-4 w-4" />
-           <AlertTitle>Showing Global Feed</AlertTitle>
-           <AlertDescription>
-             Could not get your location. Please enable location services to see nearby posts.
-             <Button variant="secondary" size="sm" onClick={getLocation} className="mt-2 ml-auto block">
-               Retry
-             </Button>
-           </AlertDescription>
-        </Alert>
-      )}
+    <div className="container mx-auto max-w-6xl p-4 lg:p-8">
+      <div className="lg:grid lg:grid-cols-3 lg:gap-8">
+        <div className="lg:col-span-2">
+          {locationError && (
+            <Alert
+              variant="default"
+              className="mb-6 bg-yellow-50 border-yellow-200 text-yellow-800 dark:bg-yellow-900/30 dark:border-yellow-800 dark:text-yellow-300 [&>svg]:text-yellow-600 dark:[&>svg]:text-yellow-400"
+            >
+              <AlertCircle className="h-4 w-4" />
+              <AlertTitle>Showing Global Feed</AlertTitle>
+              <AlertDescription>
+                Could not get your location. Please enable location services to
+                see nearby posts.
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={getLocation}
+                  className="mt-2 ml-auto block"
+                >
+                  Retry
+                </Button>
+              </AlertDescription>
+            </Alert>
+          )}
 
-      <FeedControls
-        sortType={sortType}
-        onSortChange={setSortType}
-        isGlobalFeed={feedType === 'global'}
-      />
+          <FeedControls
+            sortType={sortType}
+            onSortChange={setSortType}
+            isGlobalFeed={feedType === 'global'}
+          />
 
-      {postsError && (
-        <Alert variant="destructive">
-          <AlertCircle className="h-4 w-4" />
-          <AlertTitle>Error loading posts</AlertTitle>
-          <AlertDescription>
-            Something went wrong. Please try again later.
-          </AlertDescription>
-        </Alert>
-      )}
+          {postsError && (
+            <Alert variant="destructive">
+              <AlertCircle className="h-4 w-4" />
+              <AlertTitle>Error loading posts</AlertTitle>
+              <AlertDescription>
+                Something went wrong. Please try again later.
+              </AlertDescription>
+            </Alert>
+          )}
 
-      {finalPosts.length > 0 ? (
-        <div className="grid gap-6">
-          {finalPosts.map((post) => (
-            <PostCard
-              key={post.id}
-              post={post}
-              isGlobalFeed={feedType === 'global'}
-            />
-          ))}
+          {finalPosts.length > 0 ? (
+            <div className="grid gap-6">
+              {finalPosts.map((post) => (
+                <PostCard
+                  key={post.id}
+                  post={post}
+                  isGlobalFeed={feedType === 'global'}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="mt-12 flex flex-col items-center justify-center gap-4 rounded-lg border-2 border-dashed border-border bg-card p-12 text-center">
+              <MapPinOff className="h-12 w-12 text-muted-foreground" />
+              <h2 className="text-xl font-semibold">
+                Nothing to see here... yet!
+              </h2>
+              <p className="max-w-md text-muted-foreground">
+                {feedType === 'nearby'
+                  ? `There are no posts within a ${POST_RADIUS_KM}km radius. Be the first to post in your area!`
+                  : 'No posts have been created yet. Start the conversation!'}
+              </p>
+              <Button asChild>
+                <Link href="/create-post">Be the First to Post</Link>
+              </Button>
+            </div>
+          )}
         </div>
-      ) : (
-        <div className="mt-12 flex flex-col items-center justify-center gap-4 rounded-lg border-2 border-dashed border-border bg-card p-12 text-center">
-            <MapPinOff className="h-12 w-12 text-muted-foreground" />
-            <h2 className="text-xl font-semibold">Nothing to see here... yet!</h2>
-            <p className="max-w-md text-muted-foreground">
-              {feedType === 'nearby'
-                ? `There are no posts within a ${POST_RADIUS_KM}km radius. Be the first to post in your area!`
-                : 'No posts have been created yet. Start the conversation!'}
-            </p>
-            <Button asChild>
-              <Link href="/create-post">Be the First to Post</Link>
-            </Button>
-        </div>
-      )}
+
+        <aside className="hidden lg:block pt-20">
+          <CommunityHub
+            posts={allPosts ?? []}
+            volunteers={volunteers ?? []}
+          />
+        </aside>
+      </div>
     </div>
   );
 }
