@@ -150,7 +150,7 @@ export default function CompleteProfilePage() {
               <div className="flex flex-col items-center space-y-4">
                   <Avatar className="h-24 w-24">
                       <AvatarImage src={avatarPreview || undefined} alt="Avatar Preview" />
-                      <AvatarFallback className="text-3xl">{userProfile?.name?.charAt(0) || user.email?.charAt(0)}</AvatarFallback>
+                      <AvatarFallback className="text-3xl">{userProfile?.name?.charAt(0) || user?.email?.charAt(0) || 'U'}</AvatarFallback>
                   </Avatar>
                   <FormField
                       control={form.control}
