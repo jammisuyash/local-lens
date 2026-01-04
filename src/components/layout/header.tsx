@@ -66,7 +66,7 @@ export default function Header() {
             <>
               {user ? (
                  <div className='flex items-center gap-2'>
-                    <Button asChild>
+                    <Button asChild size="sm">
                       <Link href="/create-post">
                         <PlusCircle className="mr-2 h-4 w-4" />
                         New Post
@@ -74,8 +74,8 @@ export default function Header() {
                     </Button>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" className="relative h-8 w-8 rounded-full">
-                          <Avatar className="h-8 w-8">
+                        <Button variant="ghost" className="relative h-9 w-9 rounded-full">
+                          <Avatar className="h-9 w-9">
                             <AvatarImage src={userProfile?.avatarUrl} alt={userProfile?.name} />
                             <AvatarFallback>{getInitials(userProfile?.name)}</AvatarFallback>
                           </Avatar>

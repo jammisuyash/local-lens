@@ -36,23 +36,13 @@ import type { PostWithDistance, Category, User } from '@/lib/types';
 import { formatDistanceToNow } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
-import { useUser, useFirestore, useDoc, updateDocumentNonBlocking, deleteDocumentNonBlocking, setDocumentNonBlocking } from '@/firebase';
-import { doc, runTransaction, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { useUser, useFirestore, useDoc, updateDocumentNonBlocking } from '@/firebase';
+import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { useLocation } from '@/hooks/use-location';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from './ui/dialog';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { PlaceHolderImages } from '@/lib/placeholder-images';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
 import {
   ReactCompareSlider,
   ReactCompareSliderImage,
@@ -75,17 +65,17 @@ const categoryIcons: Record<Category, React.ReactNode> = {
 };
 
 const categoryColors: Record<Category, string> = {
-    Garbage: 'bg-yellow-100 text-yellow-800 border-yellow-300 dark:bg-yellow-900/50 dark:text-yellow-300 dark:border-yellow-700',
-    Potholes: 'bg-orange-100 text-orange-800 border-orange-300 dark:bg-orange-900/50 dark:text-orange-300 dark:border-orange-700',
-    'Water Issue': 'bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-900/50 dark:text-blue-300 dark:border-blue-700',
-    'Lost & Found': 'bg-green-100 text-green-800 border-green-300 dark:bg-green-900/50 dark:text-green-300 dark:border-green-700',
-    Event: 'bg-purple-100 text-purple-800 border-purple-300 dark:bg-purple-900/50 dark:text-purple-300 dark:border-purple-700',
-    News: 'bg-indigo-100 text-indigo-800 border-indigo-300 dark:bg-indigo-900/50 dark:text-indigo-300 dark:border-indigo-700',
-    Other: 'bg-gray-100 text-gray-800 border-gray-300 dark:bg-gray-700/50 dark:text-gray-300 dark:border-gray-600',
+    Garbage: 'bg-yellow-100 text-yellow-800 border-yellow-200 dark:bg-yellow-900/50 dark:text-yellow-300 dark:border-yellow-800',
+    Potholes: 'bg-orange-100 text-orange-800 border-orange-200 dark:bg-orange-900/50 dark:text-orange-300 dark:border-orange-800',
+    'Water Issue': 'bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-900/50 dark:text-blue-300 dark:border-blue-800',
+    'Lost & Found': 'bg-green-100 text-green-800 border-green-200 dark:bg-green-900/50 dark:text-green-300 dark:border-green-800',
+    Event: 'bg-purple-100 text-purple-800 border-purple-200 dark:bg-purple-900/50 dark:text-purple-300 dark:border-purple-800',
+    News: 'bg-indigo-100 text-indigo-800 border-indigo-200 dark:bg-indigo-900/50 dark:text-indigo-300 dark:border-indigo-800',
+    Other: 'bg-gray-100 text-gray-800 border-gray-200 dark:bg-gray-700/50 dark:text-gray-300 dark:border-gray-800',
 };
 
 const statusInfo = {
-  open: { icon: <Circle className="h-4 w-4" />, text: 'Open', color: 'text-gray-500' },
+  open: { icon: <Circle className="h-4 w-4" />, text: 'Open', color: 'text-muted-foreground' },
   in_progress: { icon: <Wrench className="h-4 w-4" />, text: 'In Progress', color: 'text-blue-500 animate-pulse' },
   resolved: { icon: <CheckCircle2 className="h-4 w-4" />, text: 'Resolved', color: 'text-green-500' },
 };
@@ -283,15 +273,15 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
     setResolvedImagePreview(null);
   }
 
-  const urgencyClass = post.urgency === 'high' && post.status !== 'resolved' ? 'border-destructive border-2 animate-pulse-border' : '';
+  const urgencyClass = post.urgency === 'high' && post.status !== 'resolved' ? 'border-destructive/90 animate-pulse-border' : '';
   const currentStatus = statusInfo[post.status || 'open'];
   const canMarkAsResolved = user && (isVolunteered || user.uid === post.authorId) && post.status === 'in_progress';
 
   return (
     <>
-      <Card className={cn("flex flex-col overflow-hidden shadow-md transition-shadow hover:shadow-xl", urgencyClass, post.status === 'resolved' && 'bg-muted/30')}>
+      <Card className={cn("flex flex-col overflow-hidden transition-shadow duration-300 ease-in-out hover:shadow-xl", urgencyClass, post.status === 'resolved' ? 'bg-muted/50' : 'bg-card')}>
         <CardHeader className="flex flex-row items-center gap-4 p-4">
-          <Avatar>
+          <Avatar className="h-11 w-11 border">
             <AvatarImage src={author?.avatarUrl} alt={author?.name} />
             <AvatarFallback>{author?.name?.charAt(0) || 'U'}</AvatarFallback>
           </Avatar>
@@ -301,7 +291,7 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
               {post.timestamp ? formatDistanceToNow(post.timestamp, { addSuffix: true }) : 'Just now'}
             </p>
           </div>
-          <Badge variant="outline" className={cn("flex items-center gap-2", categoryColors[post.category])}>
+          <Badge variant="outline" className={cn("flex items-center gap-2 text-xs", categoryColors[post.category])}>
               {categoryIcons[post.category]}
               {post.category}
           </Badge>
@@ -310,13 +300,13 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
         {post.status === 'resolved' && post.resolvedImageUrl ? (
             <div className="aspect-video w-full">
               <ReactCompareSlider
-                itemOne={<ReactCompareSliderImage src={post.imageUrl} alt="Before" />}
-                itemTwo={<ReactCompareSliderImage src={post.resolvedImageUrl} alt="After" />}
+                itemOne={<ReactCompareSliderImage src={post.imageUrl} alt="Before" className="object-cover" />}
+                itemTwo={<ReactCompareSliderImage src={post.resolvedImageUrl} alt="After" className="object-cover" />}
                 className="w-full h-full"
               />
             </div>
         ) : (
-          <div className="relative h-48 w-full">
+          <div className="relative h-56 w-full">
               <Image
               src={post.imageUrl}
               alt={post.title}
@@ -328,18 +318,18 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
         )}
 
 
-        <CardContent className="flex-1 p-4">
+        <CardContent className="flex-1 p-4 pb-2">
           <CardTitle className="mb-2 text-lg font-bold font-headline">{post.title}</CardTitle>
-          <CardDescription>{post.description}</CardDescription>
+          <CardDescription className="text-sm">{post.description}</CardDescription>
         </CardContent>
-        <CardFooter className="flex flex-col items-start gap-4 bg-muted/50 p-4">
-          <div className="flex w-full items-center justify-between text-sm text-muted-foreground">
+        <CardFooter className="flex flex-col items-start gap-4 p-4 pt-2">
+          <div className="flex w-full items-center justify-between text-xs text-muted-foreground">
               <div className="flex items-center gap-2">
                   <div className={cn("flex items-center gap-1.5", currentStatus.color)}>
                       {currentStatus.icon}
                       <span className="font-semibold">{currentStatus.text}</span>
                       {post.status === 'resolved' && resolver && (
-                        <span className='ml-1 text-xs'>(by {resolver.name})</span>
+                        <span className='ml-1'>(by {resolver.name})</span>
                       )}
                   </div>
               </div>
@@ -360,11 +350,11 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
 
           {post.status !== 'resolved' && (
             <div className="grid w-full grid-cols-2 gap-2">
-              <Button variant={isUpvoted ? "default" : "outline"} onClick={handleUpvote} disabled={!user || isVolunteered}>
+              <Button size="sm" variant={isUpvoted ? "default" : "outline"} onClick={handleUpvote} disabled={!user || isVolunteered}>
                 <ThumbsUp className="mr-2 h-4 w-4" />
                 Upvote ({post.upvotes})
               </Button>
-              <Button variant={isVolunteered ? "secondary" : "outline"} className={isVolunteered ? 'bg-accent text-accent-foreground hover:bg-accent/90' : ''} onClick={() => setIsVolunteerDialogOpen(true)} disabled={!user}>
+              <Button size="sm" variant={isVolunteered ? "secondary" : "outline"} className={isVolunteered ? 'bg-accent text-accent-foreground hover:bg-accent/90' : ''} onClick={() => setIsVolunteerDialogOpen(true)} disabled={!user}>
                 <HandHeart className="mr-2 h-4 w-4" />
                 {isVolunteered ? 'Un-volunteer' : 'I can help'} ({post.volunteers})
               </Button>
@@ -372,7 +362,7 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
           )}
 
           {canMarkAsResolved && (
-              <Button variant="default" className="w-full bg-green-500 text-white hover:bg-green-600" onClick={() => setIsResolveDialogOpen(true)}>
+              <Button variant="default" className="w-full bg-green-600 text-white hover:bg-green-700" onClick={() => setIsResolveDialogOpen(true)}>
                   <CheckCircle2 className="mr-2 h-4 w-4" />
                   Mark as Resolved
               </Button>
@@ -388,19 +378,19 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
                    <DialogDescription>
                       {isVolunteered 
                           ? "Are you sure you want to withdraw your help for this issue?"
-                          : `Please confirm you want to volunteer for "${post.title}".`
+                          : `You are about to volunteer for "${post.title}". Please confirm.`
                       }
                   </DialogDescription>
               </DialogHeader>
 
               {!isVolunteered && userProfile && (
-                <div className="flex items-center gap-4 rounded-md border border-dashed p-4 my-4">
+                <div className="flex items-center gap-4 rounded-lg border bg-muted/50 p-4 my-4">
                     <Avatar className="h-16 w-16">
                         <AvatarImage src={userProfile.avatarUrl} alt={userProfile.name} />
                         <AvatarFallback>{userProfile.name?.charAt(0) || 'U'}</AvatarFallback>
                     </Avatar>
                     <div>
-                        <p className="font-semibold">{userProfile.name}</p>
+                        <p className="font-semibold text-lg">{userProfile.name}</p>
                         <p className="text-sm text-muted-foreground">{userProfile.email}</p>
                     </div>
                 </div>
@@ -411,7 +401,7 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
                       <Button variant="outline">Cancel</Button>
                   </DialogClose>
                   <Button onClick={confirmVolunteer}>
-                      {isVolunteered ? "Yes, Withdraw Help" : "Yes, I Can Help"}
+                      {isVolunteered ? "Yes, Withdraw Help" : "Confirm & Volunteer"}
                   </Button>
               </DialogFooter>
           </DialogContent>
@@ -424,7 +414,7 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
             <DialogHeader>
                 <DialogTitle>Mark Issue as Resolved</DialogTitle>
                 <DialogDescription>
-                    Thank you for your help! Please upload a photo showing the resolved issue to close this post. It will be verified by our AI.
+                    Thank you! Upload a photo of the resolved issue. Our AI will verify if the problem is fixed.
                 </DialogDescription>
             </DialogHeader>
             <div className="grid gap-4 py-4">
