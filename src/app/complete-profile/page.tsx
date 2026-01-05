@@ -16,13 +16,13 @@ import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useRouter } from 'next/navigation';
-import { Loader, MapPin, Upload, FileCheck, Mail } from 'lucide-react';
+import { Loader, MapPin, Mail } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useFirestore, useUser, setDocumentNonBlocking, useDoc } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import { useLocation } from '@/hooks/use-location';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { PlaceHolderImages } from '@/lib/placeholder-images';
+import { updateProfile, updateEmail } from 'firebase/auth';
 
 const formSchema = z.object({
   name: z.string().min(2, {
@@ -48,7 +48,6 @@ export default function CompleteProfilePage() {
   }, [user, firestore]);
   const { data: userProfile, isLoading: isProfileLoading } = useDoc(userDocRef);
 
-  const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
 
   const form = useForm<z.infer<typeof formSchema>>({
@@ -69,19 +68,18 @@ export default function CompleteProfilePage() {
   useEffect(() => {
     if (userProfile) {
       form.reset({ 
-        name: userProfile.name || '', 
-        phone: userProfile.phone || '',
+        name: userProfile.name || user?.displayName || '', 
+        phone: userProfile.phone || user?.phoneNumber || '',
         email: userProfile.email || user?.email || '',
       });
-      if (userProfile.avatarUrl) {
-        setAvatarPreview(userProfile.avatarUrl);
-      }
+      setAvatarPreview(userProfile.avatarUrl || user?.photoURL);
     } else if (user) {
       form.reset({
         name: user.displayName || '',
         email: user.email || '',
         phone: user.phoneNumber || '',
       })
+      setAvatarPreview(user.photoURL);
     }
   }, [userProfile, user, form]);
 
@@ -89,7 +87,6 @@ export default function CompleteProfilePage() {
     const file = e.target.files?.[0];
     if (file) {
       form.setValue('avatar', file);
-      setSelectedFileName(file.name);
       const reader = new FileReader();
       reader.onloadend = () => {
         setAvatarPreview(reader.result as string);
@@ -99,7 +96,7 @@ export default function CompleteProfilePage() {
   };
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
-    if (!user || !firestore) {
+    if (!user || !firestore || !userDocRef) {
       toast({
         variant: 'destructive',
         title: 'Authentication Error',
@@ -110,33 +107,62 @@ export default function CompleteProfilePage() {
 
     setIsSubmitting(true);
     
-    const userDocRef = doc(firestore, 'users', user.uid);
-    
     // In a real app, you'd upload the avatar to Firebase Storage.
-    // For this prototype, we'll use a random placeholder if a new one isn't uploaded.
-    const avatarUrl = avatarPreview || userProfile?.avatarUrl || `https://i.pravatar.cc/150?u=${user.uid}`;
-    
-    const userData: any = {
-      id: user.uid,
-      name: values.name,
-      email: values.email,
-      phone: values.phone,
-      avatarUrl: avatarUrl
-    };
-
-    if (location) {
-      userData.latitude = location.latitude;
-      userData.longitude = location.longitude;
+    // For this prototype, we'll use a data URL or a placeholder.
+    let avatarUrl = avatarPreview;
+    if (values.avatar) {
+      // If a new file is uploaded, avatarPreview is already a data URL
+    } else if (!avatarUrl) {
+      // Fallback if no image exists at all
+      avatarUrl = `https://i.pravatar.cc/150?u=${user.uid}`;
     }
 
-    setDocumentNonBlocking(userDocRef, userData, { merge: true });
+    try {
+        // Update Firebase Auth profile
+        await updateProfile(user, {
+            displayName: values.name,
+            photoURL: avatarUrl,
+        });
 
-    toast({
-      title: 'Profile Updated!',
-      description: 'Your profile has been successfully saved.',
-    });
-    
-    router.push('/role-selection');
+        // Update email if it has changed
+        if (values.email !== user.email) {
+            await updateEmail(user, values.email);
+            // You might want to trigger email verification here as well
+        }
+
+        // Prepare data for Firestore
+        const userData: any = {
+            id: user.uid,
+            name: values.name,
+            email: values.email,
+            phone: values.phone,
+            avatarUrl: avatarUrl
+        };
+
+        if (location) {
+            userData.latitude = location.latitude;
+            userData.longitude = location.longitude;
+        }
+
+        // Save to Firestore
+        setDocumentNonBlocking(userDocRef, userData, { merge: true });
+
+        toast({
+            title: 'Profile Updated!',
+            description: 'Your profile has been successfully saved.',
+        });
+        
+        router.push('/role-selection');
+
+    } catch (error: any) {
+        toast({
+            variant: 'destructive',
+            title: 'Update Failed',
+            description: error.message,
+        });
+    } finally {
+        setIsSubmitting(false);
+    }
   }
 
   if (isUserLoading || isProfileLoading) {
@@ -153,7 +179,7 @@ export default function CompleteProfilePage() {
         <CardHeader>
           <CardTitle className="font-headline text-2xl">Complete Your Profile</CardTitle>
           <CardDescription>
-            Welcome! Please add your details to continue.
+            Help your community get to know you better.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -252,3 +278,5 @@ export default function CompleteProfilePage() {
     </div>
   );
 }
+
+    

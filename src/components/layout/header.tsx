@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Logo } from '@/components/icons';
 import { PlusCircle, LogOut, User as UserIcon, HandHeart, AlertTriangle, MailCheck } from 'lucide-react';
 import { useAuth, useUser, useDoc, useFirestore } from '@/firebase';
-import { signOut, sendEmailVerification } from 'firebase/auth';
+import { signOut, sendEmailVerification, GoogleAuthProvider } from 'firebase/auth';
 import { useRouter } from 'next/navigation';
 import { doc } from 'firebase/firestore';
 import type { User } from '@/lib/types';
@@ -18,7 +18,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useToast } from '@/hooks/use-toast';
 
 
@@ -28,6 +28,7 @@ export default function Header() {
   const firestore = useFirestore();
   const router = useRouter();
   const { toast } = useToast();
+  const [isReady, setIsReady] = useState(false);
 
   const userProfileRef = useMemo(() => {
     if (!user || !firestore) return null;
@@ -36,11 +37,14 @@ export default function Header() {
 
   const { data: userProfile, isLoading: isProfileLoading } = useDoc<User>(userProfileRef);
 
+  // This effect determines if the UI should be rendered.
+  // It waits until both user auth state and profile data loading are complete.
   useEffect(() => {
-    if (!isUserLoading && user && !isProfileLoading && !userProfile?.name) {
-      router.push('/complete-profile');
+    if (!isUserLoading && !isProfileLoading) {
+      setIsReady(true);
     }
-  }, [user, isUserLoading, userProfile, isProfileLoading, router]);
+  }, [isUserLoading, isProfileLoading]);
+
 
   const handleLogout = async () => {
     if(!auth) return;
@@ -70,6 +74,9 @@ export default function Header() {
     if (!name) return '?';
     return name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
   }
+  
+  const isGoogleProvider = user?.providerData?.some(p => p.providerId === GoogleAuthProvider.PROVIDER_ID);
+
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-border/40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
@@ -82,7 +89,7 @@ export default function Header() {
         </Link>
         <div className="flex flex-1 items-center justify-end space-x-2">
           
-          {!isUserLoading && (
+          {isReady && (
             <>
               {user ? (
                  <div className='flex items-center gap-2'>
@@ -96,29 +103,33 @@ export default function Header() {
                       <DropdownMenuTrigger asChild>
                         <Button variant="ghost" className="relative h-9 w-9 rounded-full">
                           <Avatar className="h-9 w-9">
-                            <AvatarImage src={userProfile?.avatarUrl} alt={userProfile?.name} />
-                            <AvatarFallback>{getInitials(userProfile?.name)}</AvatarFallback>
+                            <AvatarImage src={userProfile?.avatarUrl || user.photoURL || undefined} alt={userProfile?.name || user.displayName || ''} />
+                            <AvatarFallback>{getInitials(userProfile?.name || user.displayName)}</AvatarFallback>
                           </Avatar>
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent className="w-56" align="end" forceMount>
                         <DropdownMenuLabel className="font-normal">
                           <div className="flex flex-col space-y-1">
-                            <p className="text-sm font-medium leading-none">{userProfile?.name}</p>
-                            <div className="flex items-center">
-                              <p className="text-xs leading-none text-muted-foreground truncate">
-                                {user.email}
-                              </p>
-                              {user.emailVerified ? (
-                                <MailCheck className="h-3 w-3 ml-1 text-green-500" />
-                              ) : (
-                                <AlertTriangle className="h-3 w-3 ml-1 text-yellow-500" />
-                              )}
-                            </div>
+                            <p className="text-sm font-medium leading-none">{userProfile?.name || user.displayName}</p>
+                            {user.email && (
+                              <div className="flex items-center">
+                                <p className="text-xs leading-none text-muted-foreground truncate">
+                                  {user.email}
+                                </p>
+                                {!isGoogleProvider && (
+                                  user.emailVerified ? (
+                                    <MailCheck className="h-3 w-3 ml-1 text-green-500" />
+                                  ) : (
+                                    <AlertTriangle className="h-3 w-3 ml-1 text-yellow-500" />
+                                  )
+                                )}
+                              </div>
+                            )}
                           </div>
                         </DropdownMenuLabel>
                         <DropdownMenuSeparator />
-                        {!user.emailVerified && (
+                        {!user.emailVerified && !isGoogleProvider && (
                           <DropdownMenuItem onClick={handleResendVerification} className="text-yellow-600 focus:bg-yellow-50 focus:text-yellow-700">
                               <AlertTriangle className="mr-2 h-4 w-4" />
                               <span>Verify Email</span>
@@ -152,3 +163,5 @@ export default function Header() {
     </header>
   );
 }
+
+    

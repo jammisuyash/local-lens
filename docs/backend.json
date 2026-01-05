@@ -239,7 +239,8 @@
   "auth": {
     "providers": [
       "password",
-      "anonymous"
+      "anonymous",
+      "google.com"
     ]
   },
   "firestore": {
@@ -336,3 +337,5 @@
     "reasoning": "The Firestore data structure is designed to support the LocalLens application's features, focusing on location-based posts, user interactions, and efficient querying. Key considerations include authorization independence, data segregation, and clear access modeling.\n\n*   **Users Collection:** `/users/{userId}` stores user profiles. This collection utilizes path-based ownership. Each user can read/write their own document.\n*   **Posts Collection:** `/posts/{postId}` stores all posts. The `authorId` field enables querying posts by a specific user. To enable location-based queries and avoid collection group queries which are not scalable, each post includes `latitude` and `longitude`. The structure supports QAPs by enabling efficient querying of posts within a specific radius. We rely on client-side filtering for precise distance but optimize the query to reduce the number of documents read.\n*   **Volunteers Subcollection:** `/posts/{postId}/volunteers/{volunteerId}`. This structure allows easy management of volunteers for each post. Authorization is managed through the `userId` field within each volunteer document, which is validated against `request.auth.uid`.\n*   **Upvotes Subcollection:** `/posts/{postId}/upvotes/{userId}`. This ensures each user can only upvote a post once. The upvote document ID is the user ID, enforcing uniqueness. This structure is optimized for QAPs, as it quickly identifies whether a user has already upvoted a post.\n*  **Teams Collection:** `/teams/{teamId}` stores volunteer teams. A team has a leader and a list of member IDs. A user's profile contains a `teamId` to indicate which team they belong to.\n\n**Authorization Independence:** To ensure authorization independence, data potentially used in security rules is denormalized directly into the documents where it's needed. For example, the `posts` collection contains the `authorId` which allows security rules to validate if a user is the author of a specific post without having to read data from the `users` collection.\n\n**QAPs (Rules are not Filters):** The structure is designed to support secure list operations. By storing all posts in a single collection and using the `authorId` field, we can perform location-based queries efficiently without compromising security. The authorization checks are simplified because they only need to verify the currently authenticated user's ID against the post's `authorId` or validate volunteer/upvote permissions based on the subcollection structures."
   }
 }
+
+    
