@@ -57,12 +57,39 @@ export default function LoginPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const recaptchaContainerRef = useRef<HTMLDivElement>(null);
   const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
   
   useEffect(() => {
     setIsClient(true);
   }, []);
+
+  // Effect to initialize RecaptchaVerifier
+  useEffect(() => {
+    if (!auth || recaptchaVerifierRef.current) return;
+    
+    // Create a container dynamically if it doesn't exist
+    let recaptchaContainer = document.getElementById('recaptcha-container');
+    if (!recaptchaContainer) {
+        recaptchaContainer = document.createElement('div');
+        recaptchaContainer.id = 'recaptcha-container';
+        document.body.appendChild(recaptchaContainer);
+    }
+
+    recaptchaVerifierRef.current = new RecaptchaVerifier(auth, recaptchaContainer, {
+        size: 'invisible',
+    });
+
+    // Optional: Pre-render the reCAPTCHA to avoid delays on first click
+    recaptchaVerifierRef.current.render().catch(console.error);
+
+    return () => {
+        // Cleanup: remove the container when the component unmounts
+        if (recaptchaContainer && recaptchaContainer.parentNode) {
+            recaptchaContainer.parentNode.removeChild(recaptchaContainer);
+        }
+    };
+  }, [auth]);
+
 
   useEffect(() => {
     if (!isClient || !auth || !searchParams.get('apiKey')) return;
@@ -136,16 +163,13 @@ export default function LoginPage() {
   };
 
   const handlePhoneSignIn = async () => {
-    if (!auth || !recaptchaContainerRef.current) return;
+    if (!auth || !recaptchaVerifierRef.current) {
+        toast({ variant: 'destructive', title: 'reCAPTCHA not ready', description: 'Please wait a moment and try again.' });
+        return;
+    }
     setIsLoading(true);
+    const recaptchaVerifier = recaptchaVerifierRef.current;
     try {
-      if (!recaptchaVerifierRef.current) {
-        recaptchaVerifierRef.current = new RecaptchaVerifier(auth, recaptchaContainerRef.current, {
-          size: "invisible",
-        });
-      }
-      
-      const recaptchaVerifier = recaptchaVerifierRef.current;
       const result = await signInWithPhoneNumber(auth, phone, recaptchaVerifier);
       setConfirmationResult(result);
       setIsOtpSent(true);
@@ -154,12 +178,14 @@ export default function LoginPage() {
         description: "Check your phone for the OTP.",
       });
     } catch (error: any) {
-      console.error(error);
+      console.error("Phone Sign-In Error:", error);
       toast({
         variant: "destructive",
         title: "Failed to send code",
-        description: error.message,
+        description: "Please check the phone number and try again. Make sure it includes the country code (e.g., +1 for USA).",
       });
+      // Reset reCAPTCHA for the next attempt
+      recaptchaVerifier.render().catch(console.error);
     } finally {
       setIsLoading(false);
     }
@@ -189,7 +215,7 @@ export default function LoginPage() {
     try {
       await signInWithPopup(auth, provider);
       router.push('/welcome');
-    } catch (error: any) => {
+    } catch (error: any) {
       toast({
         variant: "destructive",
         title: "Google Sign-In Failed",
@@ -210,7 +236,6 @@ export default function LoginPage() {
 
   return (
     <div className="flex min-h-[calc(100vh-4rem)] w-full items-center justify-center bg-muted/40 p-4">
-      <div id="recaptcha-container" ref={recaptchaContainerRef}></div>
        <Card className="w-full max-w-sm">
         <CardHeader className="text-center">
             <div className="flex items-center justify-center gap-2 text-2xl font-semibold font-headline mb-2">
@@ -261,7 +286,7 @@ export default function LoginPage() {
                   <div className="space-y-4">
                     <div className="space-y-2">
                       <Label htmlFor="phone">Phone Number</Label>
-                      <Input id="phone" type="tel" placeholder="+1 (555) 000-0000" value={phone} onChange={e => setPhone(e.target.value)} disabled={isLoading}/>
+                      <Input id="phone" type="tel" placeholder="+1 555-123-4567" value={phone} onChange={e => setPhone(e.target.value)} disabled={isLoading}/>
                     </div>
                     <Button className="w-full" onClick={handlePhoneSignIn} disabled={isLoading || !phone}>
                       {isLoading && <Loader className="animate-spin mr-2" />} Send Code
@@ -285,5 +310,3 @@ export default function LoginPage() {
     </div>
   )
 }
-
-    
