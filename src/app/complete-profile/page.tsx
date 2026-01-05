@@ -66,14 +66,9 @@ export default function CompleteProfilePage() {
   }, [user, isUserLoading, router]);
 
   useEffect(() => {
-    if (userProfile) {
-      form.reset({ 
-        name: userProfile.name || '', 
-        phone: userProfile.phone || user?.phoneNumber || '',
-        email: userProfile.email || '',
-      });
-      setAvatarPreview(userProfile.avatarUrl || user?.photoURL);
-    } else if (user) {
+    // We only pre-fill the phone number and avatar, as the user should consciously
+    // enter their name and confirm their email.
+    if (user) {
       form.reset({
         name: '',
         email: '',
@@ -81,7 +76,7 @@ export default function CompleteProfilePage() {
       })
       setAvatarPreview(user.photoURL);
     }
-  }, [userProfile, user, form]);
+  }, [user, form]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -125,7 +120,7 @@ export default function CompleteProfilePage() {
         });
 
         // Update email if it has changed
-        if (values.email !== user.email) {
+        if (values.email && values.email !== user.email) {
             await updateEmail(user, values.email);
             // You might want to trigger email verification here as well
         }

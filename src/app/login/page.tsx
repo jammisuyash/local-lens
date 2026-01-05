@@ -189,7 +189,7 @@ export default function LoginPage() {
     try {
       await signInWithPopup(auth, provider);
       router.push('/welcome');
-    } catch (error: any) {
+    } catch (error: any) => {
       toast({
         variant: "destructive",
         title: "Google Sign-In Failed",
