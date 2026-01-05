@@ -28,6 +28,7 @@ const formSchema = z.object({
   name: z.string().min(2, {
     message: 'Name must be at least 2 characters.',
   }),
+  email: z.string().email({ message: 'Please enter a valid email.' }),
   phone: z.string().optional(),
   avatar: z.any().optional(),
 });
@@ -54,6 +55,7 @@ export default function CompleteProfilePage() {
     resolver: zodResolver(formSchema),
     defaultValues: {
       name: '',
+      email: '',
       phone: '',
     },
   });
@@ -66,12 +68,22 @@ export default function CompleteProfilePage() {
 
   useEffect(() => {
     if (userProfile) {
-      form.reset({ name: userProfile.name || '', phone: userProfile.phone || '' });
+      form.reset({ 
+        name: userProfile.name || '', 
+        phone: userProfile.phone || '',
+        email: userProfile.email || user?.email || '',
+      });
       if (userProfile.avatarUrl) {
         setAvatarPreview(userProfile.avatarUrl);
       }
+    } else if (user) {
+      form.reset({
+        name: user.displayName || '',
+        email: user.email || '',
+        phone: user.phoneNumber || '',
+      })
     }
-  }, [userProfile, form]);
+  }, [userProfile, user, form]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -107,8 +119,8 @@ export default function CompleteProfilePage() {
     const userData: any = {
       id: user.uid,
       name: values.name,
+      email: values.email,
       phone: values.phone,
-      email: user.email,
       avatarUrl: avatarUrl
     };
 
@@ -150,7 +162,7 @@ export default function CompleteProfilePage() {
               <div className="flex flex-col items-center space-y-4">
                   <Avatar className="h-24 w-24">
                       <AvatarImage src={avatarPreview || undefined} alt="Avatar Preview" />
-                      <AvatarFallback className="text-3xl">{userProfile?.name?.charAt(0) || user?.email?.charAt(0) || 'U'}</AvatarFallback>
+                      <AvatarFallback className="text-3xl">{form.getValues('name')?.charAt(0) || user?.email?.charAt(0) || 'U'}</AvatarFallback>
                   </Avatar>
                   <FormField
                       control={form.control}
@@ -188,13 +200,22 @@ export default function CompleteProfilePage() {
                 )}
               />
 
-              <FormItem>
-                  <FormLabel>Email</FormLabel>
-                  <div className="relative">
-                      <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                      <Input value={user?.email || ''} disabled className="pl-9" />
-                  </div>
-              </FormItem>
+              <FormField
+                control={form.control}
+                name="email"
+                render={({ field }) => (
+                  <FormItem>
+                      <FormLabel>Email</FormLabel>
+                      <FormControl>
+                        <div className="relative">
+                            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                            <Input placeholder="you@example.com" {...field} className="pl-9" />
+                        </div>
+                      </FormControl>
+                      <FormMessage />
+                  </FormItem>
+                )}
+              />
 
               <FormField
                 control={form.control}
