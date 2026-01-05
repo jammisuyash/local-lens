@@ -12,6 +12,7 @@ import {
   Timestamp,
   where,
 } from 'firebase/firestore';
+import dynamic from 'next/dynamic';
 
 import PostCard from '@/components/post-card';
 import FeedControls from '@/components/feed-controls';
@@ -26,7 +27,11 @@ import { useCollection, useFirestore, useUser } from '@/firebase';
 import type { Post, PostWithDistance, SortType, User as AppUser, ViewType } from '@/lib/types';
 import { calculateDistance } from '@/lib/utils';
 import { prioritizePosts } from '@/ai/flows/prioritize';
-import MapView from '@/components/map-view';
+
+const MapView = dynamic(() => import('@/components/map-view'), { 
+    ssr: false,
+    loading: () => <Skeleton className="h-[600px] w-full rounded-lg" />
+});
 
 const POST_RADIUS_KM = 10;
 const GLOBAL_FEED_POST_LIMIT = 50;
