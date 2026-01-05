@@ -22,7 +22,7 @@ import { useFirestore, useUser, setDocumentNonBlocking, useDoc } from '@/firebas
 import { doc } from 'firebase/firestore';
 import { useLocation } from '@/hooks/use-location';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { updateProfile, updateEmail } from 'firebase/auth';
+import { updateProfile } from 'firebase/auth';
 
 const formSchema = z.object({
   name: z.string().min(2, {
@@ -66,8 +66,6 @@ export default function CompleteProfilePage() {
   }, [user, isUserLoading, router]);
 
   useEffect(() => {
-    // We only pre-fill the phone number and avatar, as the user should consciously
-    // enter their name and confirm their email.
     if (user) {
       form.reset({
         name: '',
@@ -113,23 +111,17 @@ export default function CompleteProfilePage() {
     }
 
     try {
-        // Update Firebase Auth profile
+        // Update Firebase Auth display name and photo
         await updateProfile(user, {
             displayName: values.name,
             photoURL: avatarUrl,
         });
 
-        // Update email if it has changed
-        if (values.email && values.email !== user.email) {
-            await updateEmail(user, values.email);
-            // You might want to trigger email verification here as well
-        }
-
         // Prepare data for Firestore
         const userData: any = {
             id: user.uid,
             name: values.name,
-            email: values.email,
+            email: values.email, // Save email to Firestore profile
             phone: values.phone,
             avatarUrl: avatarUrl
         };
@@ -139,7 +131,7 @@ export default function CompleteProfilePage() {
             userData.longitude = location.longitude;
         }
 
-        // Save to Firestore
+        // Save to Firestore. This operation does not require re-authentication.
         setDocumentNonBlocking(userDocRef, userData, { merge: true });
 
         toast({
