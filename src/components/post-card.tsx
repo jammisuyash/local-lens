@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import {
   Card,
   CardContent,
@@ -281,12 +282,16 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
     <>
       <Card className={cn("flex flex-col overflow-hidden transition-shadow duration-300 ease-in-out hover:shadow-xl", urgencyClass, post.status === 'resolved' ? 'bg-muted/50' : 'bg-card')}>
         <CardHeader className="flex flex-row items-center gap-4 p-4">
-          <Avatar className="h-11 w-11 border">
-            <AvatarImage src={author?.avatarUrl} alt={author?.name} />
-            <AvatarFallback>{author?.name?.charAt(0) || 'U'}</AvatarFallback>
-          </Avatar>
+          <Link href={`/profile/${post.authorId}`} className="flex-shrink-0">
+            <Avatar className="h-11 w-11 border">
+              <AvatarImage src={author?.avatarUrl} alt={author?.name} />
+              <AvatarFallback>{author?.name?.charAt(0) || 'U'}</AvatarFallback>
+            </Avatar>
+          </Link>
           <div className="flex-1">
-            <p className="font-semibold">{author?.name || 'Anonymous'}</p>
+            <Link href={`/profile/${post.authorId}`} className="hover:underline">
+              <p className="font-semibold">{author?.name || 'Anonymous'}</p>
+            </Link>
             <p className="text-xs text-muted-foreground">
               {post.timestamp ? formatDistanceToNow(post.timestamp, { addSuffix: true }) : 'Just now'}
             </p>
@@ -329,7 +334,7 @@ export default function PostCard({ post, isGlobalFeed }: PostCardProps) {
                       {currentStatus.icon}
                       <span className="font-semibold">{currentStatus.text}</span>
                       {post.status === 'resolved' && resolver && (
-                        <span className='ml-1'>(by {resolver.name})</span>
+                         <span className='ml-1'>(by <Link href={`/profile/${resolver.id}`} className="hover:underline font-medium">{resolver.name}</Link>)</span>
                       )}
                   </div>
               </div>
