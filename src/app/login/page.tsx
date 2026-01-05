@@ -57,7 +57,12 @@ export default function LoginPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
+  // The 'window' type is checked to satisfy TypeScript during server-side rendering.
+  if (typeof window !== 'undefined') {
+    // This assignment is for debugging purposes and should not be used in production.
+    (window as any).recaptchaVerifier = (window as any).recaptchaVerifier || undefined;
+  }
+
   
   useEffect(() => {
     setIsClient(true);
@@ -65,29 +70,12 @@ export default function LoginPage() {
 
   // Effect to initialize RecaptchaVerifier
   useEffect(() => {
-    if (!auth || recaptchaVerifierRef.current) return;
+    if (!auth || (window as any).recaptchaVerifier) return;
     
-    // Create a container dynamically if it doesn't exist
-    let recaptchaContainer = document.getElementById('recaptcha-container');
-    if (!recaptchaContainer) {
-        recaptchaContainer = document.createElement('div');
-        recaptchaContainer.id = 'recaptcha-container';
-        document.body.appendChild(recaptchaContainer);
-    }
-
-    recaptchaVerifierRef.current = new RecaptchaVerifier(auth, recaptchaContainer, {
+    (window as any).recaptchaVerifier = new RecaptchaVerifier(auth, 'recaptcha-container', {
         size: 'invisible',
     });
-
-    // Optional: Pre-render the reCAPTCHA to avoid delays on first click
-    recaptchaVerifierRef.current.render().catch(console.error);
-
-    return () => {
-        // Cleanup: remove the container when the component unmounts
-        if (recaptchaContainer && recaptchaContainer.parentNode) {
-            recaptchaContainer.parentNode.removeChild(recaptchaContainer);
-        }
-    };
+    
   }, [auth]);
 
 
@@ -163,14 +151,20 @@ export default function LoginPage() {
   };
 
   const handlePhoneSignIn = async () => {
-    if (!auth || !recaptchaVerifierRef.current) {
-        toast({ variant: 'destructive', title: 'reCAPTCHA not ready', description: 'Please wait a moment and try again.' });
+    if (!auth) {
+        toast({ variant: 'destructive', title: 'Authentication service not ready.' });
         return;
     }
     setIsLoading(true);
-    const recaptchaVerifier = recaptchaVerifierRef.current;
+    const appVerifier = (window as any).recaptchaVerifier;
+    if (!appVerifier) {
+      toast({ variant: 'destructive', title: 'reCAPTCHA not initialized.', description: 'Please wait a moment and try again.'});
+      setIsLoading(false);
+      return;
+    }
+
     try {
-      const result = await signInWithPhoneNumber(auth, phone, recaptchaVerifier);
+      const result = await signInWithPhoneNumber(auth, phone, appVerifier);
       setConfirmationResult(result);
       setIsOtpSent(true);
       toast({
@@ -184,8 +178,10 @@ export default function LoginPage() {
         title: "Failed to send code",
         description: "Please check the phone number and try again. Make sure it includes the country code (e.g., +1 for USA).",
       });
-      // Reset reCAPTCHA for the next attempt
-      recaptchaVerifier.render().catch(console.error);
+      // Reset reCAPTCHA for the next attempt. Note: This might create a new verifier if not handled carefully.
+      // A more robust implementation might involve explicitly clearing and re-rendering the widget.
+      (window as any).recaptchaVerifier.render().catch(console.error);
+
     } finally {
       setIsLoading(false);
     }
@@ -307,6 +303,10 @@ export default function LoginPage() {
           </Tabs>
         </CardContent>
       </Card>
+      {/* This invisible div is required for Firebase reCAPTCHA */}
+      <div id="recaptcha-container"></div>
     </div>
   )
 }
+
+    
