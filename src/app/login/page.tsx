@@ -15,50 +15,104 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Logo } from "@/components/icons";
 import { useEffect, useState, useRef } from "react";
 import { useToast } from "@/hooks/use-toast";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth, useUser } from "@/firebase";
 import {
   RecaptchaVerifier,
   signInWithPhoneNumber,
   ConfirmationResult,
-  signInWithEmailAndPassword,
-  createUserWithEmailAndPassword,
-  sendEmailVerification,
+  sendSignInLinkToEmail,
+  isSignInWithEmailLink,
+  signInWithEmailLink,
 } from "firebase/auth";
-import { Loader } from "lucide-react";
+import { Loader, MailCheck } from "lucide-react";
 
 export default function LoginPage() {
   const [isClient, setIsClient] = useState(false);
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState("");
   const [confirmationResult, setConfirmationResult] =
     useState<ConfirmationResult | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isOtpSent, setIsOtpSent] = useState(false);
-  
+  const [isEmailLinkSent, setIsEmailLinkSent] = useState(false);
+
   const auth = useAuth();
   const { user, isUserLoading } = useUser();
   const { toast } = useToast();
   const router = useRouter();
+  const searchParams = useSearchParams();
 
   const recaptchaContainerRef = useRef<HTMLDivElement>(null);
   const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
-
+  
   useEffect(() => {
     setIsClient(true);
+  }, []);
+
+  useEffect(() => {
+    if (!isClient || !auth || !searchParams.get('apiKey')) return;
+
+    const emailLink = window.location.href;
+    if (isSignInWithEmailLink(auth, emailLink)) {
+      let storedEmail = window.localStorage.getItem('emailForSignIn');
+      if (!storedEmail) {
+        // This can happen if the user opens the link on a different device.
+        // We can ask them to provide their email again.
+        storedEmail = window.prompt('Please provide your email for confirmation');
+        if (!storedEmail) {
+            toast({
+                variant: 'destructive',
+                title: 'Sign-in failed',
+                description: 'Email address is required to complete the sign-in.'
+            });
+            router.push('/login');
+            return;
+        }
+      }
+
+      setIsLoading(true);
+      signInWithEmailLink(auth, storedEmail, emailLink)
+        .then(() => {
+          window.localStorage.removeItem('emailForSignIn');
+          // Auth state change will handle redirect
+        })
+        .catch((error) => {
+          toast({
+            variant: 'destructive',
+            title: 'Sign In Failed',
+            description: error.message,
+          });
+        })
+        .finally(() => {
+          setIsLoading(false);
+        });
+    }
+  }, [isClient, auth, searchParams, router, toast]);
+
+  useEffect(() => {
     if (!isUserLoading && user) {
       router.push('/');
     }
   }, [user, isUserLoading, router]);
 
+  const actionCodeSettings = {
+    url: typeof window !== 'undefined' ? `${window.location.origin}/login` : 'http://localhost:9002/login',
+    handleCodeInApp: true,
+  };
+
   const handleEmailSignIn = async () => {
     if (!auth) return;
     setIsLoading(true);
     try {
-      await signInWithEmailAndPassword(auth, email, password);
-      // Auth state change will trigger redirect in useUser effect
+      await sendSignInLinkToEmail(auth, email, actionCodeSettings);
+      window.localStorage.setItem('emailForSignIn', email);
+      setIsEmailLinkSent(true);
+      toast({
+        title: 'Check Your Email',
+        description: 'We sent you a link to sign in.',
+      });
     } catch (error: any) {
       toast({
           variant: 'destructive',
@@ -67,30 +121,6 @@ export default function LoginPage() {
       });
     } finally {
       setIsLoading(false);
-    }
-  };
-
-  const handleEmailSignUp = async () => {
-    if (!auth) return;
-    setIsLoading(true);
-    try {
-      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-      if (userCredential.user) {
-        await sendEmailVerification(userCredential.user);
-        toast({
-          title: 'Verification Email Sent',
-          description: 'Please check your inbox to verify your email address.',
-        });
-      }
-       router.push('/welcome');
-    } catch (error: any) {
-        toast({
-            variant: 'destructive',
-            title: 'Sign Up Failed',
-            description: error.message,
-        });
-    } finally {
-        setIsLoading(false);
     }
   };
 
@@ -141,7 +171,7 @@ export default function LoginPage() {
     }
   };
   
-  if (!isClient || isUserLoading) {
+  if (!isClient || isUserLoading || (isClient && searchParams.get('apiKey'))) {
     return (
         <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center p-4">
             <Loader className="h-12 w-12 animate-spin text-primary" />
@@ -169,29 +199,29 @@ export default function LoginPage() {
             <CardHeader>
               <CardTitle>Continue with Email</CardTitle>
               <CardDescription>
-                Enter your email and password to sign in or create an account.
+                {isEmailLinkSent ? "A sign-in link has been sent to your email." : "Enter your email to receive a secure sign-in link."}
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
-                <Input id="email" type="email" placeholder="m@example.com" value={email} onChange={(e) => setEmail(e.target.value)} disabled={isLoading} />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="password">Password</Label>
-                <Input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} disabled={isLoading} />
-              </div>
-            </CardContent>
-            <CardFooter className="flex-col gap-4">
-              <div className="grid grid-cols-2 gap-4 w-full">
-                <Button onClick={handleEmailSignIn} className="w-full" disabled={isLoading}>
-                    {isLoading && <Loader className="animate-spin mr-2" />} Sign In
-                </Button>
-                <Button variant="secondary" onClick={handleEmailSignUp} className="w-full" disabled={isLoading}>
-                    {isLoading && <Loader className="animate-spin mr-2" />} Sign Up
-                </Button>
-              </div>
-            </CardFooter>
+             {isEmailLinkSent ? (
+                <CardContent className="flex flex-col items-center justify-center text-center p-8">
+                    <MailCheck className="h-16 w-16 text-green-500 mb-4" />
+                    <p className="text-muted-foreground">Please check your inbox and click the link to sign in.</p>
+                </CardContent>
+             ) : (
+                <>
+                    <CardContent className="space-y-4">
+                        <div className="space-y-2">
+                            <Label htmlFor="email">Email</Label>
+                            <Input id="email" type="email" placeholder="m@example.com" value={email} onChange={(e) => setEmail(e.target.value)} disabled={isLoading} />
+                        </div>
+                    </CardContent>
+                    <CardFooter>
+                        <Button onClick={handleEmailSignIn} className="w-full" disabled={isLoading || !email}>
+                            {isLoading && <Loader className="animate-spin mr-2" />} Send Sign-In Link
+                        </Button>
+                    </CardFooter>
+                </>
+             )}
           </Card>
         </TabsContent>
         <TabsContent value="phone">
