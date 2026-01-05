@@ -233,10 +233,10 @@ export default function LoginPage() {
               <span className="bg-background px-2 text-muted-foreground">Or continue with</span>
             </div>
           </div>
-          <Tabs defaultValue="email" className="w-full">
+          <Tabs defaultValue="phone" className="w-full">
             <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="email" disabled={isLoading}>Email</TabsTrigger>
               <TabsTrigger value="phone" disabled={isLoading}>Phone</TabsTrigger>
+              <TabsTrigger value="email" disabled={isLoading}>Email</TabsTrigger>
             </TabsList>
             <TabsContent value="email" className="pt-4">
                {isEmailLinkSent ? (
@@ -285,3 +285,5 @@ export default function LoginPage() {
     </div>
   )
 }
+
+    
