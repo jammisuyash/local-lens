@@ -3,9 +3,9 @@
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Logo } from '@/components/icons';
-import { PlusCircle, LogOut, User as UserIcon, HandHeart } from 'lucide-react';
+import { PlusCircle, LogOut, User as UserIcon, HandHeart, AlertTriangle, MailCheck } from 'lucide-react';
 import { useAuth, useUser, useDoc, useFirestore } from '@/firebase';
-import { signOut } from 'firebase/auth';
+import { signOut, sendEmailVerification } from 'firebase/auth';
 import { useRouter } from 'next/navigation';
 import { doc } from 'firebase/firestore';
 import type { User } from '@/lib/types';
@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
 import { useEffect, useMemo } from 'react';
+import { useToast } from '@/hooks/use-toast';
 
 
 export default function Header() {
@@ -26,6 +27,7 @@ export default function Header() {
   const auth = useAuth();
   const firestore = useFirestore();
   const router = useRouter();
+  const { toast } = useToast();
 
   const userProfileRef = useMemo(() => {
     if (!user || !firestore) return null;
@@ -44,6 +46,24 @@ export default function Header() {
     if(!auth) return;
     await signOut(auth);
     router.push('/login');
+  };
+
+  const handleResendVerification = async () => {
+    if (user) {
+      try {
+        await sendEmailVerification(user);
+        toast({
+          title: 'Verification Email Sent',
+          description: 'Please check your inbox to verify your email address.',
+        });
+      } catch (error: any) {
+        toast({
+          variant: 'destructive',
+          title: 'Error Sending Email',
+          description: error.message,
+        });
+      }
+    }
   };
 
   const getInitials = (name?: string) => {
@@ -85,12 +105,25 @@ export default function Header() {
                         <DropdownMenuLabel className="font-normal">
                           <div className="flex flex-col space-y-1">
                             <p className="text-sm font-medium leading-none">{userProfile?.name}</p>
-                            <p className="text-xs leading-none text-muted-foreground">
-                              {user.email}
-                            </p>
+                            <div className="flex items-center">
+                              <p className="text-xs leading-none text-muted-foreground truncate">
+                                {user.email}
+                              </p>
+                              {user.emailVerified ? (
+                                <MailCheck className="h-3 w-3 ml-1 text-green-500" />
+                              ) : (
+                                <AlertTriangle className="h-3 w-3 ml-1 text-yellow-500" />
+                              )}
+                            </div>
                           </div>
                         </DropdownMenuLabel>
                         <DropdownMenuSeparator />
+                        {!user.emailVerified && (
+                          <DropdownMenuItem onClick={handleResendVerification} className="text-yellow-600 focus:bg-yellow-50 focus:text-yellow-700">
+                              <AlertTriangle className="mr-2 h-4 w-4" />
+                              <span>Verify Email</span>
+                          </DropdownMenuItem>
+                        )}
                         <DropdownMenuItem onClick={() => router.push('/complete-profile')}>
                           <UserIcon className="mr-2 h-4 w-4" />
                           <span>Profile</span>
