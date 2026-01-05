@@ -68,15 +68,15 @@ export default function CompleteProfilePage() {
   useEffect(() => {
     if (userProfile) {
       form.reset({ 
-        name: userProfile.name || user?.displayName || '', 
+        name: userProfile.name || '', 
         phone: userProfile.phone || user?.phoneNumber || '',
-        email: userProfile.email || user?.email || '',
+        email: userProfile.email || '',
       });
       setAvatarPreview(userProfile.avatarUrl || user?.photoURL);
     } else if (user) {
       form.reset({
-        name: user.displayName || '',
-        email: user.email || '',
+        name: '',
+        email: '',
         phone: user.phoneNumber || '',
       })
       setAvatarPreview(user.photoURL);
