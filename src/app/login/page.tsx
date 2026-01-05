@@ -33,7 +33,7 @@ import { Separator } from "@/components/ui/separator";
 const GoogleIcon = () => (
   <svg className="mr-2 h-4 w-4" viewBox="0 0 48 48">
     <path fill="#FFC107" d="M43.611 20.083H42V20H24v8h11.303c-1.649 4.657-6.08 8-11.303 8c-6.627 0-12-5.373-12-12s5.373-12 12-12c3.059 0 5.842 1.154 7.961 3.039L38.802 8.94C34.336 4.996 29.606 3 24 3C12.955 3 4 11.955 4 23s8.955 20 20 20s20-8.955 20-20c0-1.341-.138-2.65-.389-3.917z"></path>
-    <path fill="#FF3D00" d="M6.306 14.691l6.571 4.819C14.655 15.108 18.961 11 24 11c3.059 0 5.842 1.154 7.961 3.039L38.802 8.94C34.336 4.996 29.606 3 24 3C16.318 3 9.656 6.656 6.306 14.691z"></path>
+    <path fill="#FF3D00" d="M6.306 14.691l6.571 4.819C14.655 15.108 18.961 11 24 11c3.059 0 5.842 1.154 7.961 3.039L3-8.802 8.94C34.336 4.996 29.606 3 24 3C16.318 3 9.656 6.656 6.306 14.691z"></path>
     <path fill="#4CAF50" d="M24 43c5.606 0 10.335-1.996 14.802-5.94l-6.918-5.338C29.411 35.896 26.863 37 24 37c-5.04 0-9.345-3.892-11.127-9.481l-6.571 4.819C9.656 36.344 16.318 43 24 43z"></path>
     <path fill="#1976D2" d="M43.611 20.083H42V20H24v8h11.303c-.792 2.237-2.231 4.166-4.087 5.571l6.918 5.338C42.07 36.533 44 32.135 44 27c0-2.305-.322-4.522-.89-6.685C43.832 20.266 43.722 20.175 43.611 20.083z"></path>
   </svg>
@@ -70,13 +70,23 @@ export default function LoginPage() {
 
   // Effect to initialize RecaptchaVerifier
   useEffect(() => {
-    if (!auth || (window as any).recaptchaVerifier) return;
-    
-    (window as any).recaptchaVerifier = new RecaptchaVerifier(auth, 'recaptcha-container', {
-        size: 'invisible',
-    });
-    
-  }, [auth]);
+    if (!auth || !isClient) return;
+
+    if (!(window as any).recaptchaVerifier) {
+      (window as any).recaptchaVerifier = new RecaptchaVerifier(auth, 'recaptcha-container', {
+          size: 'invisible',
+          'callback': () => {
+            // reCAPTCHA solved, allow signInWithPhoneNumber.
+          },
+          'expired-callback': () => {
+            // Response expired. Ask user to solve reCAPTCHA again.
+          }
+      });
+      (window as any).recaptchaVerifier.render().catch((err: any) => {
+        console.error("reCAPTCHA render error", err);
+      });
+    }
+  }, [auth, isClient]);
 
 
   useEffect(() => {
@@ -180,7 +190,9 @@ export default function LoginPage() {
       });
       // Reset reCAPTCHA for the next attempt. Note: This might create a new verifier if not handled carefully.
       // A more robust implementation might involve explicitly clearing and re-rendering the widget.
-      (window as any).recaptchaVerifier.render().catch(console.error);
+      if ((window as any).grecaptcha) {
+        (window as any).recaptchaVerifier.render().catch(console.error);
+      }
 
     } finally {
       setIsLoading(false);
@@ -193,7 +205,7 @@ export default function LoginPage() {
     try {
       await confirmationResult.confirm(otp);
       router.push('/welcome');
-    } catch (error: any) {
+    } catch (error: any) => {
       toast({
         variant: "destructive",
         title: "Invalid OTP",
@@ -308,5 +320,3 @@ export default function LoginPage() {
     </div>
   )
 }
-
-    
