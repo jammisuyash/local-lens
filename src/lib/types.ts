@@ -60,3 +60,4 @@ export interface Team {
 
 
 export type SortType = 'priority' | 'latest' | 'upvotes' | 'distance';
+export type ViewType = 'list' | 'map';

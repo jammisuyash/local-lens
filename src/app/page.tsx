@@ -23,9 +23,10 @@ import LandingPage from '@/components/landing-page';
 
 import { useLocation } from '@/hooks/use-location';
 import { useCollection, useFirestore, useUser } from '@/firebase';
-import type { Post, PostWithDistance, SortType, User as AppUser } from '@/lib/types';
+import type { Post, PostWithDistance, SortType, User as AppUser, ViewType } from '@/lib/types';
 import { calculateDistance } from '@/lib/utils';
 import { prioritizePosts } from '@/ai/flows/prioritize';
+import MapView from '@/components/map-view';
 
 const POST_RADIUS_KM = 10;
 const GLOBAL_FEED_POST_LIMIT = 50;
@@ -37,6 +38,7 @@ export default function Home(): ReactElement {
 
   const [sortType, setSortType] = useState<SortType>('priority');
   const [feedType, setFeedType] = useState<'nearby' | 'global'>('global');
+  const [viewType, setViewType] = useState<ViewType>('list');
   const [finalPosts, setFinalPosts] = useState<PostWithDistance[]>([]);
   const [isProcessing, setIsProcessing] = useState(true);
 
@@ -147,6 +149,7 @@ export default function Home(): ReactElement {
   }, [allPosts, location, sortType, isLoadingPosts, user]);
 
   const isLoading = isAuthLoading || (user && (isLoadingPosts || isProcessing || isLoadingVolunteers));
+  const initialViewState = location ? { latitude: location.latitude, longitude: location.longitude, zoom: 12 } : { latitude: 34.0522, longitude: -118.2437, zoom: 9 };
 
   // 🔹 Loading skeleton for authenticated experience
   if (isLoading) {
@@ -211,6 +214,8 @@ export default function Home(): ReactElement {
           <FeedControls
             sortType={sortType}
             onSortChange={setSortType}
+            viewType={viewType}
+            onViewChange={setViewType}
             isGlobalFeed={feedType === 'global'}
           />
 
@@ -225,15 +230,21 @@ export default function Home(): ReactElement {
           )}
 
           {finalPosts.length > 0 ? (
-            <div className="grid gap-6">
-              {finalPosts.map((post) => (
-                <PostCard
-                  key={post.id}
-                  post={post}
-                  isGlobalFeed={feedType === 'global'}
-                />
-              ))}
-            </div>
+            viewType === 'list' ? (
+                <div className="grid gap-6">
+                {finalPosts.map((post) => (
+                    <PostCard
+                    key={post.id}
+                    post={post}
+                    isGlobalFeed={feedType === 'global'}
+                    />
+                ))}
+                </div>
+            ) : (
+                <div className="aspect-video h-[600px] w-full rounded-lg border overflow-hidden">
+                    <MapView posts={finalPosts} initialViewState={initialViewState} />
+                </div>
+            )
           ) : (
             <div className="mt-12 flex flex-col items-center justify-center gap-4 rounded-lg border-2 border-dashed border-border bg-card p-12 text-center">
               <MapPinOff className="h-12 w-12 text-muted-foreground" />
