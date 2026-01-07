@@ -70,23 +70,33 @@ export default function LoginPage() {
 
   // Effect to initialize RecaptchaVerifier
   useEffect(() => {
-    if (!auth || !isClient) return;
+    if (!auth || !isClient || (window as any).recaptchaVerifier) return;
 
-    if (!(window as any).recaptchaVerifier) {
-      (window as any).recaptchaVerifier = new RecaptchaVerifier(auth, 'recaptcha-container', {
-          size: 'invisible',
-          'callback': () => {
-            // reCAPTCHA solved, allow signInWithPhoneNumber.
-          },
-          'expired-callback': () => {
-            // Response expired. Ask user to solve reCAPTCHA again.
-          }
-      });
-      (window as any).recaptchaVerifier.render().catch((err: any) => {
+    (window as any).recaptchaVerifier = new RecaptchaVerifier(auth, 'recaptcha-container', {
+        size: 'invisible',
+        'callback': () => {
+          // reCAPTCHA solved, allow signInWithPhoneNumber.
+        },
+        'expired-callback': () => {
+          // Response expired. Ask user to solve reCAPTCHA again.
+          toast({
+            variant: 'destructive',
+            title: 'reCAPTCHA Expired',
+            description: 'Please try sending the code again.',
+          });
+        }
+    });
+
+    (window as any).recaptchaVerifier.render().catch((err: any) => {
         console.error("reCAPTCHA render error", err);
-      });
-    }
-  }, [auth, isClient]);
+        toast({
+            variant: 'destructive',
+            title: 'Could not initialize security check',
+            description: 'Please refresh the page and try again.',
+        });
+    });
+    
+  }, [auth, isClient, toast]);
 
 
   useEffect(() => {
@@ -166,6 +176,7 @@ export default function LoginPage() {
         return;
     }
     setIsLoading(true);
+    
     const appVerifier = (window as any).recaptchaVerifier;
     if (!appVerifier) {
       toast({ variant: 'destructive', title: 'reCAPTCHA not initialized.', description: 'Please wait a moment and try again.'});
@@ -188,12 +199,10 @@ export default function LoginPage() {
         title: "Failed to send code",
         description: "Please check the phone number and try again. Make sure it includes the country code (e.g., +1 for USA).",
       });
-      // Reset reCAPTCHA for the next attempt. Note: This might create a new verifier if not handled carefully.
-      // A more robust implementation might involve explicitly clearing and re-rendering the widget.
+      // Reset reCAPTCHA for the next attempt.
       if ((window as any).grecaptcha) {
         (window as any).recaptchaVerifier.render().catch(console.error);
       }
-
     } finally {
       setIsLoading(false);
     }
@@ -205,7 +214,7 @@ export default function LoginPage() {
     try {
       await confirmationResult.confirm(otp);
       router.push('/welcome');
-    } catch (error: any) => {
+    } catch (error: any) {
       toast({
         variant: "destructive",
         title: "Invalid OTP",
@@ -223,7 +232,7 @@ export default function LoginPage() {
     try {
       await signInWithPopup(auth, provider);
       router.push('/welcome');
-    } catch (error: any) {
+    } catch (error: any) => {
       toast({
         variant: "destructive",
         title: "Google Sign-In Failed",
