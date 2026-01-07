@@ -5,7 +5,6 @@ import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -28,7 +27,6 @@ import {
   signInWithPopup,
 } from "firebase/auth";
 import { Loader, MailCheck } from "lucide-react";
-import { Separator } from "@/components/ui/separator";
 
 const GoogleIcon = () => (
   <svg className="mr-2 h-4 w-4" viewBox="0 0 48 48">
@@ -50,6 +48,8 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [isOtpSent, setIsOtpSent] = useState(false);
   const [isEmailLinkSent, setIsEmailLinkSent] = useState(false);
+
+  // We use a ref to hold the verifier instance. It's important this is not in state.
   const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
 
   const auth = useAuth();
@@ -58,12 +58,14 @@ export default function LoginPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   
+  // This effect runs once on the client to set up the page.
   useEffect(() => {
     setIsClient(true);
   }, []);
 
+  // This effect handles the magic link sign-in flow.
   useEffect(() => {
-    if (!isClient || !auth || !searchParams.get('apiKey')) return;
+    if (!isClient || !auth || !window.location.href.includes('apiKey')) return;
 
     const emailLink = window.location.href;
     if (isSignInWithEmailLink(auth, emailLink)) {
@@ -85,7 +87,7 @@ export default function LoginPage() {
       signInWithEmailLink(auth, storedEmail, emailLink)
         .then(() => {
           window.localStorage.removeItem('emailForSignIn');
-          router.push('/welcome');
+          // On successful sign-in, Firebase will redirect automatically via onAuthStateChanged
         })
         .catch((error) => {
           toast({
@@ -98,22 +100,51 @@ export default function LoginPage() {
           setIsLoading(false);
         });
     }
-  }, [isClient, auth, searchParams, router, toast]);
+  }, [isClient, auth, router, toast]);
 
+  // Redirect if user is already logged in
   useEffect(() => {
     if (!isUserLoading && user) {
       router.push('/welcome');
     }
   }, [user, isUserLoading, router]);
 
-  const actionCodeSettings = {
-    url: typeof window !== 'undefined' ? `${window.location.origin}/login` : 'http://localhost:9002/login',
-    handleCodeInApp: true,
-  };
+  // Set up the reCAPTCHA verifier once the auth service is available.
+  useEffect(() => {
+      if (!auth || recaptchaVerifierRef.current) return;
+      // The container MUST be visible for this to work.
+      recaptchaVerifierRef.current = new RecaptchaVerifier(auth, 'recaptcha-container', {
+          'size': 'normal', // 'invisible' was causing issues, 'normal' is more reliable.
+          'callback': () => {
+              // This callback is executed when the reCAPTCHA is solved.
+              // We can now proceed with phone sign-in.
+          },
+          'expired-callback': () => {
+              toast({
+                  variant: 'destructive',
+                  title: 'reCAPTCHA Expired',
+                  description: 'Please solve the reCAPTCHA again.',
+              });
+          }
+      });
+      // Explicitly render the reCAPTCHA widget.
+      recaptchaVerifierRef.current.render();
+      
+      // Cleanup on unmount
+      return () => {
+        recaptchaVerifierRef.current?.clear();
+      };
+  }, [auth, toast]);
+
 
   const handleEmailSignIn = async () => {
     if (!auth) return;
     setIsLoading(true);
+    const actionCodeSettings = {
+      url: window.location.href, // Use the current URL
+      handleCodeInApp: true,
+    };
+
     try {
       await sendSignInLinkToEmail(auth, email, actionCodeSettings);
       window.localStorage.setItem('emailForSignIn', email);
@@ -134,35 +165,18 @@ export default function LoginPage() {
   };
 
   const handlePhoneSignIn = async () => {
-    if (!auth) return;
+    if (!auth || !recaptchaVerifierRef.current) {
+        toast({
+            variant: "destructive",
+            title: "reCAPTCHA not ready",
+            description: "Please wait a moment for the security check to load.",
+        });
+        return;
+    }
     setIsLoading(true);
     
-    if (!recaptchaVerifierRef.current) {
-        recaptchaVerifierRef.current = new RecaptchaVerifier(auth, 'recaptcha-container', {
-            'size': 'normal', // Use a visible reCAPTCHA
-            'callback': (response: any) => {
-                // reCAPTCHA solved, allow signInWithPhoneNumber.
-            },
-            'expired-callback': () => {
-                toast({
-                    variant: 'destructive',
-                    title: 'reCAPTCHA Expired',
-                    description: 'Please solve the reCAPTCHA again.',
-                });
-                recaptchaVerifierRef.current?.render().then(widgetId => {
-                  if (typeof widgetId === 'number') {
-                    grecaptcha.reset(widgetId);
-                  }
-                });
-            }
-        });
-        await recaptchaVerifierRef.current.render();
-    }
-    
-    const verifier = recaptchaVerifierRef.current;
-
     try {
-        const result = await signInWithPhoneNumber(auth, phone, verifier);
+        const result = await signInWithPhoneNumber(auth, phone, recaptchaVerifierRef.current);
         setConfirmationResult(result);
         setIsOtpSent(true);
         toast({
@@ -176,13 +190,12 @@ export default function LoginPage() {
             title: "Failed to send code",
             description: "Please check the phone number and solve the reCAPTCHA again.",
         });
-         if (verifier) {
-          verifier.render().then(widgetId => {
-            if(typeof widgetId === 'number'){
-              grecaptcha.reset(widgetId);
+        // Reset reCAPTCHA for the user to try again
+        recaptchaVerifierRef.current.render().then(widgetId => {
+            if (typeof widgetId === 'number' && (window as any).grecaptcha) {
+                (window as any).grecaptcha.reset(widgetId);
             }
-          });
-        }
+        });
     } finally {
         setIsLoading(false);
     }
@@ -193,7 +206,8 @@ export default function LoginPage() {
     setIsLoading(true);
     try {
       await confirmationResult.confirm(otp);
-      router.push('/welcome');
+      // Successful login will be handled by the onAuthStateChanged listener
+      // which will trigger the redirect to /welcome.
     } catch (error: any) {
       toast({
         variant: "destructive",
@@ -211,7 +225,7 @@ export default function LoginPage() {
     const provider = new GoogleAuthProvider();
     try {
       await signInWithPopup(auth, provider);
-      router.push('/welcome');
+      // Successful login will be handled by the onAuthStateChanged listener
     } catch (error: any) {
       toast({
         variant: "destructive",
@@ -223,12 +237,23 @@ export default function LoginPage() {
     }
   };
   
-  if (!isClient || isUserLoading || (isClient && searchParams.get('apiKey'))) {
+  // This shows a loader while waiting for auth state or if a magic link is being processed.
+  if (isUserLoading || (isClient && window.location.href.includes('apiKey'))) {
     return (
         <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center p-4">
             <Loader className="h-12 w-12 animate-spin text-primary" />
         </div>
     )
+  }
+
+  // If we are on the client but the user is already logged in, they will be redirected.
+  // This empty state prevents the login form from flashing.
+  if (!isClient || user) {
+    return (
+      <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center p-4">
+        <Loader className="h-12 w-12 animate-spin text-primary" />
+      </div>
+    );
   }
 
   return (
@@ -273,7 +298,7 @@ export default function LoginPage() {
                         <Input id="email" type="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} disabled={isLoading} />
                     </div>
                     <Button onClick={handleEmailSignIn} className="w-full" disabled={isLoading || !email}>
-                        {isLoading && <Loader className="animate-spin mr-2" />} Send Sign-In Link
+                        {isLoading ? <Loader className="animate-spin mr-2" /> : null} Send Sign-In Link
                     </Button>
                 </div>
                )}
@@ -285,9 +310,10 @@ export default function LoginPage() {
                       <Label htmlFor="phone">Phone Number</Label>
                       <Input id="phone" type="tel" placeholder="+1 555-123-4567" value={phone} onChange={e => setPhone(e.target.value)} disabled={isLoading}/>
                     </div>
+                    {/* This div is the container for the visible reCAPTCHA widget */}
                     <div id="recaptcha-container" className="flex justify-center"></div>
                     <Button className="w-full" onClick={handlePhoneSignIn} disabled={isLoading || !phone}>
-                      {isLoading && <Loader className="animate-spin mr-2" />} Send Code
+                      {isLoading ? <Loader className="animate-spin mr-2" /> : null} Send Code
                     </Button>
                   </div>
               ) : (
@@ -297,7 +323,7 @@ export default function LoginPage() {
                       <Input id="otp" type="text" placeholder="123456" value={otp} onChange={e => setOtp(e.target.value)} disabled={isLoading} />
                     </div>
                     <Button className="w-full" onClick={handleOtpSubmit} disabled={isLoading || !otp}>
-                      {isLoading && <Loader className="animate-spin mr-2" />} Verify & Sign In
+                      {isLoading ? <Loader className="animate-spin mr-2" /> : null} Verify & Sign In
                     </Button>
                 </div>
               )}
