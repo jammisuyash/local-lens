@@ -50,19 +50,13 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [isOtpSent, setIsOtpSent] = useState(false);
   const [isEmailLinkSent, setIsEmailLinkSent] = useState(false);
+  const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
 
   const auth = useAuth();
   const { user, isUserLoading } = useUser();
   const { toast } = useToast();
   const router = useRouter();
   const searchParams = useSearchParams();
-
-  // The 'window' type is checked to satisfy TypeScript during server-side rendering.
-  if (typeof window !== 'undefined') {
-    // This assignment is for debugging purposes and should not be used in production.
-    (window as any).recaptchaVerifier = (window as any).recaptchaVerifier || undefined;
-  }
-
   
   useEffect(() => {
     setIsClient(true);
@@ -140,56 +134,56 @@ export default function LoginPage() {
   };
 
   const handlePhoneSignIn = async () => {
-    if (!auth) {
-        toast({ variant: 'destructive', title: 'Authentication service not ready.' });
-        return;
-    }
+    if (!auth) return;
     setIsLoading(true);
-
-    try {
-        const recaptchaVerifier = new RecaptchaVerifier(auth, 'recaptcha-container', {
-            'size': 'invisible',
-            'callback': async () => {
-                // This callback is key. It's called after reCAPTCHA is solved.
-                try {
-                    const result = await signInWithPhoneNumber(auth, phone, recaptchaVerifier);
-                    setConfirmationResult(result);
-                    setIsOtpSent(true);
-                    toast({
-                        title: "Verification Code Sent",
-                        description: "Check your phone for the OTP.",
-                    });
-                } catch (error: any) {
-                    console.error("Phone Sign-In Error during signInWithPhoneNumber:", error);
-                    toast({
-                        variant: "destructive",
-                        title: "Failed to send code",
-                        description: "Please check the phone number and try again. Make sure it includes the country code (e.g., +1 for USA).",
-                    });
-                } finally {
-                    setIsLoading(false);
-                }
+    
+    if (!recaptchaVerifierRef.current) {
+        recaptchaVerifierRef.current = new RecaptchaVerifier(auth, 'recaptcha-container', {
+            'size': 'normal', // Use a visible reCAPTCHA
+            'callback': (response: any) => {
+                // reCAPTCHA solved, allow signInWithPhoneNumber.
             },
             'expired-callback': () => {
                 toast({
                     variant: 'destructive',
                     title: 'reCAPTCHA Expired',
-                    description: 'Please try sending the code again.',
+                    description: 'Please solve the reCAPTCHA again.',
                 });
-                setIsLoading(false);
+                recaptchaVerifierRef.current?.render().then(widgetId => {
+                  if (typeof widgetId === 'number') {
+                    grecaptcha.reset(widgetId);
+                  }
+                });
             }
         });
+        await recaptchaVerifierRef.current.render();
+    }
+    
+    const verifier = recaptchaVerifierRef.current;
 
-        // Render the reCAPTCHA verifier. This will trigger the callback above.
-        recaptchaVerifier.render();
-
-    } catch (error) {
-        console.error("Error creating RecaptchaVerifier:", error);
+    try {
+        const result = await signInWithPhoneNumber(auth, phone, verifier);
+        setConfirmationResult(result);
+        setIsOtpSent(true);
+        toast({
+            title: "Verification Code Sent",
+            description: "Check your phone for the OTP.",
+        });
+    } catch (error: any) {
+        console.error("Phone Sign-In Error:", error);
         toast({
             variant: "destructive",
-            title: "Could not start verification",
-            description: "An error occurred setting up the security check. Please refresh and try again.",
+            title: "Failed to send code",
+            description: "Please check the phone number and solve the reCAPTCHA again.",
         });
+         if (verifier) {
+          verifier.render().then(widgetId => {
+            if(typeof widgetId === 'number'){
+              grecaptcha.reset(widgetId);
+            }
+          });
+        }
+    } finally {
         setIsLoading(false);
     }
   };
@@ -218,7 +212,7 @@ export default function LoginPage() {
     try {
       await signInWithPopup(auth, provider);
       router.push('/welcome');
-    } catch (error: any) => {
+    } catch (error: any) {
       toast({
         variant: "destructive",
         title: "Google Sign-In Failed",
@@ -291,6 +285,7 @@ export default function LoginPage() {
                       <Label htmlFor="phone">Phone Number</Label>
                       <Input id="phone" type="tel" placeholder="+1 555-123-4567" value={phone} onChange={e => setPhone(e.target.value)} disabled={isLoading}/>
                     </div>
+                    <div id="recaptcha-container" className="flex justify-center"></div>
                     <Button className="w-full" onClick={handlePhoneSignIn} disabled={isLoading || !phone}>
                       {isLoading && <Loader className="animate-spin mr-2" />} Send Code
                     </Button>
@@ -310,8 +305,6 @@ export default function LoginPage() {
           </Tabs>
         </CardContent>
       </Card>
-      {/* This invisible div is required for Firebase reCAPTCHA */}
-      <div id="recaptcha-container"></div>
     </div>
   )
 }
