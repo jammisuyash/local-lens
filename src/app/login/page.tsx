@@ -68,37 +68,6 @@ export default function LoginPage() {
     setIsClient(true);
   }, []);
 
-  // Effect to initialize RecaptchaVerifier
-  useEffect(() => {
-    if (!auth || !isClient || (window as any).recaptchaVerifier) return;
-
-    (window as any).recaptchaVerifier = new RecaptchaVerifier(auth, 'recaptcha-container', {
-        size: 'invisible',
-        'callback': () => {
-          // reCAPTCHA solved, allow signInWithPhoneNumber.
-        },
-        'expired-callback': () => {
-          // Response expired. Ask user to solve reCAPTCHA again.
-          toast({
-            variant: 'destructive',
-            title: 'reCAPTCHA Expired',
-            description: 'Please try sending the code again.',
-          });
-        }
-    });
-
-    (window as any).recaptchaVerifier.render().catch((err: any) => {
-        console.error("reCAPTCHA render error", err);
-        toast({
-            variant: 'destructive',
-            title: 'Could not initialize security check',
-            description: 'Please refresh the page and try again.',
-        });
-    });
-    
-  }, [auth, isClient, toast]);
-
-
   useEffect(() => {
     if (!isClient || !auth || !searchParams.get('apiKey')) return;
 
@@ -176,35 +145,52 @@ export default function LoginPage() {
         return;
     }
     setIsLoading(true);
-    
-    const appVerifier = (window as any).recaptchaVerifier;
-    if (!appVerifier) {
-      toast({ variant: 'destructive', title: 'reCAPTCHA not initialized.', description: 'Please wait a moment and try again.'});
-      setIsLoading(false);
-      return;
-    }
 
     try {
-      const result = await signInWithPhoneNumber(auth, phone, appVerifier);
-      setConfirmationResult(result);
-      setIsOtpSent(true);
-      toast({
-        title: "Verification Code Sent",
-        description: "Check your phone for the OTP.",
-      });
-    } catch (error: any) {
-      console.error("Phone Sign-In Error:", error);
-      toast({
-        variant: "destructive",
-        title: "Failed to send code",
-        description: "Please check the phone number and try again. Make sure it includes the country code (e.g., +1 for USA).",
-      });
-      // Reset reCAPTCHA for the next attempt.
-      if ((window as any).grecaptcha) {
-        (window as any).recaptchaVerifier.render().catch(console.error);
-      }
-    } finally {
-      setIsLoading(false);
+        const recaptchaVerifier = new RecaptchaVerifier(auth, 'recaptcha-container', {
+            'size': 'invisible',
+            'callback': async () => {
+                // This callback is key. It's called after reCAPTCHA is solved.
+                try {
+                    const result = await signInWithPhoneNumber(auth, phone, recaptchaVerifier);
+                    setConfirmationResult(result);
+                    setIsOtpSent(true);
+                    toast({
+                        title: "Verification Code Sent",
+                        description: "Check your phone for the OTP.",
+                    });
+                } catch (error: any) {
+                    console.error("Phone Sign-In Error during signInWithPhoneNumber:", error);
+                    toast({
+                        variant: "destructive",
+                        title: "Failed to send code",
+                        description: "Please check the phone number and try again. Make sure it includes the country code (e.g., +1 for USA).",
+                    });
+                } finally {
+                    setIsLoading(false);
+                }
+            },
+            'expired-callback': () => {
+                toast({
+                    variant: 'destructive',
+                    title: 'reCAPTCHA Expired',
+                    description: 'Please try sending the code again.',
+                });
+                setIsLoading(false);
+            }
+        });
+
+        // Render the reCAPTCHA verifier. This will trigger the callback above.
+        recaptchaVerifier.render();
+
+    } catch (error) {
+        console.error("Error creating RecaptchaVerifier:", error);
+        toast({
+            variant: "destructive",
+            title: "Could not start verification",
+            description: "An error occurred setting up the security check. Please refresh and try again.",
+        });
+        setIsLoading(false);
     }
   };
 
@@ -329,3 +315,5 @@ export default function LoginPage() {
     </div>
   )
 }
+
+    
