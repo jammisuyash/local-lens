@@ -1,39 +1,50 @@
 'use client';
 
-import { useMemo } from 'react';
-import { useParams } from 'next/navigation';
-import { useDoc, useCollection, useFirestore } from '@/firebase';
-import { doc, collection, query, where, orderBy } from 'firebase/firestore';
+import { useEffect, useMemo } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import { useDoc, useCollection, useFirestore, useUser } from '@/firebase';
+import { doc, collection, query, where, orderBy, Timestamp } from 'firebase/firestore';
 import type { User, Post, PostWithDistance } from '@/lib/types';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
-import { HandHeart, Mail, Phone, User as UserIcon } from 'lucide-react';
+import { HandHeart, Mail, Phone, User as UserIcon, Loader } from 'lucide-react';
 import PostCard from '@/components/post-card';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 
 export default function UserProfilePage() {
   const params = useParams();
   const userId = params.userId as string;
   const firestore = useFirestore();
+  const router = useRouter();
+  const { user, isUserLoading: isAuthLoading } = useUser();
+
+  // Redirect to login if not authenticated (rules prevent unauthorized reads)
+  useEffect(() => {
+    if (!isAuthLoading && !user) {
+      router.push('/login');
+    }
+  }, [user, isAuthLoading, router]);
 
   const userDocRef = useMemo(() => {
-    if (!firestore || !userId) return null;
+    if (!firestore || !userId || !user) return null;
     return doc(firestore, 'users', userId);
-  }, [firestore, userId]);
+  }, [firestore, userId, user]);
+  
   const { data: userProfile, isLoading: isProfileLoading } = useDoc<User>(userDocRef);
 
   const postsQuery = useMemo(() => {
-    if (!firestore || !userId) return null;
+    if (!firestore || !userId || !user) return null;
     return query(
         collection(firestore, 'posts'), 
         where('authorId', '==', userId),
         orderBy('timestamp', 'desc')
     );
-  }, [firestore, userId]);
+  }, [firestore, userId, user]);
+  
   const { data: posts, isLoading: arePostsLoading } = useCollection<Post>(postsQuery);
 
-  if (isProfileLoading || arePostsLoading) {
+  if (isAuthLoading || isProfileLoading || arePostsLoading) {
     return (
         <div className="container mx-auto max-w-4xl py-10">
             <div className="flex flex-col md:flex-row items-center md:items-start gap-8">
@@ -69,7 +80,11 @@ export default function UserProfilePage() {
     );
   }
 
-  const postsWithDistance = posts?.map(p => ({ ...p, distance: Infinity, timestamp: p.timestamp instanceof Date ? p.timestamp : p.timestamp.toDate() })) || [];
+  const postsWithDistance = posts?.map(p => ({ 
+    ...p, 
+    distance: Infinity, 
+    timestamp: p.timestamp instanceof Timestamp ? p.timestamp.toDate() : new Date(p.timestamp as any)
+  })) || [];
 
   return (
     <div className="container mx-auto max-w-4xl py-10">
@@ -90,16 +105,16 @@ export default function UserProfilePage() {
                     </Badge>
                 )}
                 
-                <div className="mt-4 text-sm text-muted-foreground space-y-2 text-left">
+                <div className="mt-4 text-sm text-muted-foreground space-y-2 text-left w-full">
                     {userProfile.email && (
                         <div className="flex items-center gap-2">
-                            <Mail className="h-4 w-4 shrink-0"/> 
-                            <span>{userProfile.email}</span>
+                            <Mail className="h-4 w-4 shrink-0 text-primary"/> 
+                            <span className="truncate">{userProfile.email}</span>
                         </div>
                     )}
                      {userProfile.phone && (
                         <div className="flex items-center gap-2">
-                            <Phone className="h-4 w-4 shrink-0"/> 
+                            <Phone className="h-4 w-4 shrink-0 text-primary"/> 
                             <span>{userProfile.phone}</span>
                         </div>
                     )}

@@ -47,23 +47,23 @@ export default function Home(): ReactElement {
   const [finalPosts, setFinalPosts] = useState<PostWithDistance[]>([]);
   const [isProcessing, setIsProcessing] = useState(true);
 
-  // 🔹 Firestore queries
+  // 🔹 Firestore queries - Only run if user is authenticated to avoid permission errors
   const postsQuery = useMemo(() => {
-    if (!firestore) return null;
+    if (!firestore || !user) return null;
     return query(
       collection(firestore, 'posts'),
       orderBy('timestamp', 'desc'),
       limit(GLOBAL_FEED_POST_LIMIT)
     );
-  }, [firestore]);
+  }, [firestore, user]);
 
   const volunteersQuery = useMemo(() => {
-    if (!firestore) return null;
+    if (!firestore || !user) return null;
     return query(
       collection(firestore, 'users'),
       where('isVolunteer', '==', true)
     );
-  }, [firestore]);
+  }, [firestore, user]);
 
   // 🔹 Raw data fetching from Firestore
   const { data: allPosts, isLoading: isLoadingPosts, error: postsError } =
@@ -135,7 +135,6 @@ export default function Home(): ReactElement {
           break;
         case 'priority':
         default:
-          // The prioritizePosts function can be sync or async, handled correctly.
           sorted = await Promise.resolve(prioritizePosts(sorted));
           break;
       }
@@ -156,7 +155,6 @@ export default function Home(): ReactElement {
   const isLoading = isAuthLoading || (user && (isLoadingPosts || isProcessing || isLoadingVolunteers));
   const initialViewState = location ? { latitude: location.latitude, longitude: location.longitude, zoom: 12 } : { latitude: 34.0522, longitude: -118.2437, zoom: 9 };
 
-  // 🔹 Loading skeleton for authenticated experience
   if (isLoading) {
     return (
       <div className="container mx-auto max-w-6xl p-4 lg:p-8">
@@ -184,12 +182,10 @@ export default function Home(): ReactElement {
     );
   }
   
-  // If user is not logged in, show the landing page
   if (!user) {
     return <LandingPage />;
   }
 
-  // Authenticated user experience
   return (
     <div className="container mx-auto max-w-6xl p-4 lg:p-8">
       <div className="lg:grid lg:grid-cols-3 lg:gap-8">
