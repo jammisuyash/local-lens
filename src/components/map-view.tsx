@@ -7,7 +7,8 @@ import Map, { Marker, Popup } from 'react-map-gl';
 import type { PostWithDistance } from '@/lib/types';
 import { getPinColor } from '@/lib/utils';
 import MapPopup from './map-popup';
-import { Pin } from 'lucide-react';
+import { Pin, AlertCircle } from 'lucide-react';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
 interface MapViewProps {
     posts: PostWithDistance[];
@@ -20,6 +21,7 @@ interface MapViewProps {
 
 export default function MapView({ posts, initialViewState }: MapViewProps) {
     const [selectedPost, setSelectedPost] = useState<PostWithDistance | null>(null);
+    const [mapError, setMapError] = useState<boolean>(false);
 
     const mapboxToken = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
     
@@ -42,12 +44,23 @@ export default function MapView({ posts, initialViewState }: MapViewProps) {
         </Marker>
     )), [posts]);
 
-    if (!mapboxToken || mapboxToken === '') {
+    if (!mapboxToken || mapboxToken === '' || mapError) {
         return (
-            <div className="flex h-full w-full items-center justify-center bg-muted/50 rounded-[2rem] border-2 border-dashed border-slate-200">
-                <div className="text-center p-6">
-                    <p className="font-black text-slate-900 mb-2">Map Configuration Required</p>
-                    <p className="text-sm text-slate-500 max-w-xs">Please add a valid Mapbox token to your environment to see the community map.</p>
+            <div className="flex h-full w-full items-center justify-center bg-muted/50 rounded-[2rem] border-2 border-dashed border-slate-200 p-8">
+                <div className="text-center max-w-sm">
+                    <div className="bg-amber-50 p-4 rounded-full w-fit mx-auto mb-4">
+                        <AlertCircle className="h-8 w-8 text-amber-600" />
+                    </div>
+                    <p className="font-black text-slate-900 mb-2">Map Connection Issue</p>
+                    <p className="text-sm text-slate-500 mb-4">
+                        There was a problem authenticating with Mapbox. This usually means the API token is restricted or invalid for this domain.
+                    </p>
+                    <Alert variant="default" className="text-left bg-white border-slate-200">
+                        <AlertTitle className="text-xs font-bold uppercase">Developer Note</AlertTitle>
+                        <AlertDescription className="text-xs">
+                            To fix this, go to Mapbox.com, create a Public Access Token, and add it to your <code>.env</code> file as <code>NEXT_PUBLIC_MAPBOX_TOKEN</code>.
+                        </AlertDescription>
+                    </Alert>
                 </div>
             </div>
         )
@@ -60,6 +73,7 @@ export default function MapView({ posts, initialViewState }: MapViewProps) {
                 style={{width: '100%', height: '100%'}}
                 mapStyle="mapbox://styles/mapbox/streets-v12"
                 mapboxAccessToken={mapboxToken}
+                onError={() => setMapError(true)}
             >
                 {markers}
 
