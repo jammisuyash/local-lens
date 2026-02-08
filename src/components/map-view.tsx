@@ -1,12 +1,13 @@
+
 'use client';
 
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { useState, useMemo } from 'react';
-import ReactMap, { Marker, Popup } from 'react-map-gl';
+import { Map as MapGL, Marker, Popup } from 'react-map-gl';
 import type { PostWithDistance } from '@/lib/types';
 import { getPinColor } from '@/lib/utils';
 import MapPopup from './map-popup';
-import { Pin, AlertCircle } from 'lucide-react';
+import { MapPin as Pin, AlertCircle } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
 interface MapViewProps {
@@ -71,7 +72,7 @@ export default function MapView({ posts, initialViewState }: MapViewProps) {
 
     return (
         <div className="w-full h-full relative group">
-            <ReactMap
+            <MapGL
                 initialViewState={initialViewState}
                 style={{width: '100%', height: '100%'}}
                 mapStyle="mapbox://styles/mapbox/streets-v12"
@@ -93,7 +94,7 @@ export default function MapView({ posts, initialViewState }: MapViewProps) {
                         <MapPopup post={selectedPost} />
                     </Popup>
                 )}
-            </ReactMap>
+            </MapGL>
         </div>
     )
 }
