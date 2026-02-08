@@ -1,4 +1,3 @@
-
 'use client';
 
 import 'mapbox-gl/dist/mapbox-gl.css';
@@ -44,7 +43,13 @@ export default function MapView({ posts, initialViewState }: MapViewProps) {
         </Marker>
     )), [posts]);
 
-    if (!mapboxToken || mapboxToken === '' || mapError) {
+    // Handle token error from Mapbox GL JS runtime
+    const onMapError = (e: any) => {
+        console.error('Mapbox error:', e);
+        setMapError(true);
+    };
+
+    if (!mapboxToken || mapboxToken.length < 10 || mapError) {
         return (
             <div className="flex h-full w-full items-center justify-center bg-muted/50 rounded-[2rem] border-2 border-dashed border-slate-200 p-8">
                 <div className="text-center max-w-sm">
@@ -73,7 +78,7 @@ export default function MapView({ posts, initialViewState }: MapViewProps) {
                 style={{width: '100%', height: '100%'}}
                 mapStyle="mapbox://styles/mapbox/streets-v12"
                 mapboxAccessToken={mapboxToken}
-                onError={() => setMapError(true)}
+                onError={onMapError}
             >
                 {markers}
 
