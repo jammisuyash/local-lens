@@ -1,3 +1,4 @@
+
 'use client';
 
 import type { ReactElement } from 'react';
@@ -47,7 +48,7 @@ export default function Home(): ReactElement {
   const [finalPosts, setFinalPosts] = useState<PostWithDistance[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
 
-  // 🔹 Firestore queries - ONLY run if user is authenticated to avoid permission errors
+  // 🔹 Strictly gate queries by user authentication state
   const postsQuery = useMemo(() => {
     if (!firestore || !user) return null;
     return query(
@@ -65,13 +66,11 @@ export default function Home(): ReactElement {
     );
   }, [firestore, user]);
 
-  // 🔹 Raw data fetching from Firestore
   const { data: allPosts, isLoading: isLoadingPosts, error: postsError } =
     useCollection<Post>(postsQuery);
   const { data: volunteers, isLoading: isLoadingVolunteers } =
     useCollection<AppUser>(volunteersQuery);
 
-  // 🔹 Effect to process and sort data
   useEffect(() => {
     if (!user || isLoadingPosts || !allPosts) {
       setFinalPosts([]);
@@ -85,7 +84,6 @@ export default function Home(): ReactElement {
     setFeedType(currentFeedType);
 
     const processPosts = async () => {
-      // 1. Normalize and filter posts
       const postsWithDistance = allPosts.map((post) => {
           const timestamp = post.timestamp instanceof Timestamp ? post.timestamp.toDate() : new Date(post.timestamp);
           const distance = location && post.lat != null && post.lng != null
@@ -95,7 +93,6 @@ export default function Home(): ReactElement {
         })
         .filter((post) => currentFeedType === 'global' ? true : post.distance <= POST_RADIUS_KM);
 
-      // 2. Sort posts
       let sorted = [...postsWithDistance];
       const effectiveSort = currentFeedType === 'global' && sortType === 'distance' ? 'priority' : sortType;
 
@@ -176,7 +173,7 @@ export default function Home(): ReactElement {
               <AlertCircle className="h-4 w-4" />
               <AlertTitle>Showing Global Feed</AlertTitle>
               <AlertDescription>
-                Could not get your location. Please enable location services to see nearby posts.
+                Could not get your location. Please enable location services.
                 <Button variant="secondary" size="sm" onClick={getLocation} className="mt-2 ml-auto block">
                   Retry
                 </Button>
@@ -224,8 +221,8 @@ export default function Home(): ReactElement {
               <h2 className="text-xl font-semibold">Nothing to see here... yet!</h2>
               <p className="max-w-md text-muted-foreground">
                 {feedType === 'nearby'
-                  ? `There are no posts within a ${POST_RADIUS_KM}km radius. Be the first to post in your area!`
-                  : 'No posts have been created yet. Start the conversation!'}
+                  ? `There are no posts within a ${POST_RADIUS_KM}km radius.`
+                  : 'No posts have been created yet.'}
               </p>
               <Button asChild>
                 <Link href="/create-post">Be the First to Post</Link>
