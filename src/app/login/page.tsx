@@ -23,7 +23,7 @@ import {
   GoogleAuthProvider,
   signInWithPopup,
 } from "firebase/auth";
-import { Loader, Phone as PhoneIcon } from "lucide-react";
+import { Loader, Phone as PhoneIcon, AlertCircle } from "lucide-react";
 
 const GoogleIcon = () => (
   <svg className="mr-2 h-4 w-4" viewBox="0 0 48 48">
@@ -57,6 +57,7 @@ export default function LoginPage() {
     if (!auth || recaptchaVerifierRef.current) return;
 
     try {
+      // Create a VISIBLE recaptcha verifier to avoid race conditions
       recaptchaVerifierRef.current = new RecaptchaVerifier(auth, 'recaptcha-container', {
         size: 'normal',
         callback: () => {
@@ -84,17 +85,32 @@ export default function LoginPage() {
       toast({ variant: "destructive", title: "Error", description: "Login system is not ready. Please refresh." });
       return;
     }
+
+    // Ensure phone is in E.164 format (e.g., +15551234567)
+    let formattedPhone = phone.trim();
+    if (!formattedPhone.startsWith('+')) {
+      toast({ 
+        variant: "destructive", 
+        title: "Invalid Format", 
+        description: "Please include the country code starting with '+' (e.g., +1 555 123 4567)" 
+      });
+      return;
+    }
     
     setIsLoading(true);
     try {
-      const result = await signInWithPhoneNumber(auth, phone, recaptchaVerifierRef.current);
+      const result = await signInWithPhoneNumber(auth, formattedPhone, recaptchaVerifierRef.current);
       setConfirmationResult(result);
       setIsOtpSent(true);
       toast({ title: "OTP Sent", description: "Check your phone for the verification code." });
     } catch (error: any) {
       console.error("Phone sign-in error:", error);
-      toast({ variant: "destructive", title: "Sign-in failed", description: error.message });
-      // Reset reCAPTCHA on error
+      let msg = "Check the phone number format (+ country code first).";
+      if (error.code === 'auth/invalid-phone-number') msg = "The phone number format is invalid. Use: +[country-code][number]";
+      
+      toast({ variant: "destructive", title: "Sign-in failed", description: msg });
+      
+      // Reset reCAPTCHA on error to allow retry
       if (recaptchaVerifierRef.current) {
         recaptchaVerifierRef.current.clear();
         recaptchaVerifierRef.current = new RecaptchaVerifier(auth, 'recaptcha-container', { size: 'normal' });
@@ -140,7 +156,7 @@ export default function LoginPage() {
 
   return (
     <div className="flex min-h-[calc(100vh-4rem)] w-full items-center justify-center bg-muted/40 p-4">
-      <Card className="w-full max-w-sm">
+      <Card className="w-full max-w-sm shadow-xl">
         <CardHeader className="text-center">
           <div className="flex items-center justify-center gap-2 text-2xl font-semibold font-headline mb-2">
             <Logo className="h-8 w-8 text-primary" />
@@ -157,7 +173,7 @@ export default function LoginPage() {
           <div className="relative">
             <div className="absolute inset-0 flex items-center"><span className="w-full border-t" /></div>
             <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-background px-2 text-muted-foreground">Or</span>
+              <span className="bg-background px-2 text-muted-foreground">Or use Phone</span>
             </div>
           </div>
           <Tabs defaultValue="phone" className="w-full">
@@ -168,8 +184,19 @@ export default function LoginPage() {
                     <Label htmlFor="phone">Phone Number</Label>
                     <div className="relative">
                       <PhoneIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                      <Input id="phone" type="tel" placeholder="+1 555 000 0000" value={phone} onChange={e => setPhone(e.target.value)} disabled={isLoading} className="pl-9" />
+                      <Input 
+                        id="phone" 
+                        type="tel" 
+                        placeholder="+1 555 123 4567" 
+                        value={phone} 
+                        onChange={e => setPhone(e.target.value)} 
+                        disabled={isLoading} 
+                        className="pl-9" 
+                      />
                     </div>
+                    <p className="text-[10px] text-muted-foreground flex items-center gap-1">
+                      <AlertCircle className="h-3 w-3" /> Must include + and country code
+                    </p>
                   </div>
                   <div id="recaptcha-container" className="flex justify-center my-4 overflow-hidden border rounded-md p-2 bg-card min-h-[100px]"></div>
                   <Button className="w-full" onClick={handlePhoneSignIn} disabled={isLoading || !phone}>
@@ -180,7 +207,7 @@ export default function LoginPage() {
                 <div className="space-y-4">
                   <div className="space-y-2">
                     <Label htmlFor="otp">Verification Code</Label>
-                    <Input id="otp" type="text" placeholder="123456" value={otp} onChange={e => setOtp(e.target.value)} disabled={isLoading} className="text-center text-2xl tracking-widest" maxLength={6} />
+                    <Input id="otp" type="text" placeholder="123456" value={otp} onChange={e => setOtp(e.target.value)} disabled={isLoading} className="text-center text-2xl tracking-widest font-mono" maxLength={6} />
                   </div>
                   <Button className="w-full" onClick={handleOtpSubmit} disabled={isLoading || !otp}>Verify Code</Button>
                   <Button variant="ghost" size="sm" className="w-full text-xs" onClick={() => setIsOtpSent(false)} disabled={isLoading}>
