@@ -1,4 +1,3 @@
-
 'use client';
 
 import { Button } from "@/components/ui/button";
@@ -24,7 +23,7 @@ import {
   GoogleAuthProvider,
   signInWithPopup,
 } from "firebase/auth";
-import { Loader, MailCheck, Phone as PhoneIcon } from "lucide-react";
+import { Loader, Phone as PhoneIcon } from "lucide-react";
 
 const GoogleIcon = () => (
   <svg className="mr-2 h-4 w-4" viewBox="0 0 48 48">
@@ -41,6 +40,7 @@ export default function LoginPage() {
   const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isOtpSent, setIsOtpSent] = useState(false);
+  const [isVerifierReady, setIsVerifierReady] = useState(false);
 
   const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
   const auth = useAuth();
@@ -50,7 +50,7 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (!isUserLoading && user) {
-      router.push('/welcome');
+      router.replace('/welcome');
     }
   }, [user, isUserLoading, router]);
 
@@ -58,32 +58,31 @@ export default function LoginPage() {
     if (!auth || recaptchaVerifierRef.current) return;
 
     try {
-        recaptchaVerifierRef.current = new RecaptchaVerifier(auth, 'recaptcha-container', {
-            size: 'normal',
-            callback: () => {
-                console.log('reCAPTCHA resolved');
-            },
-            'expired-callback': () => {
-                toast({ variant: "destructive", title: "Security Check Expired", description: "Please solve the reCAPTCHA again." });
-            }
-        });
-        recaptchaVerifierRef.current.render();
+      recaptchaVerifierRef.current = new RecaptchaVerifier(auth, 'recaptcha-container', {
+        size: 'normal',
+        callback: () => setIsVerifierReady(true),
+        'expired-callback': () => {
+          setIsVerifierReady(false);
+          toast({ variant: "destructive", title: "Security check expired", description: "Please solve reCAPTCHA again." });
+        }
+      });
+      recaptchaVerifierRef.current.render();
     } catch (error) {
-        console.error("Error initializing reCAPTCHA:", error);
+      console.error("Error initializing reCAPTCHA:", error);
     }
 
     return () => {
-        if (recaptchaVerifierRef.current) {
-            recaptchaVerifierRef.current.clear();
-            recaptchaVerifierRef.current = null;
-        }
+      if (recaptchaVerifierRef.current) {
+        recaptchaVerifierRef.current.clear();
+        recaptchaVerifierRef.current = null;
+      }
     };
   }, [auth, toast]);
 
   const handlePhoneSignIn = async () => {
     if (!auth || !phone || !recaptchaVerifierRef.current) {
-        toast({ variant: "destructive", title: "Error", description: "Security check not ready. Please refresh." });
-        return;
+      toast({ variant: "destructive", title: "Error", description: "Login system is not ready. Please refresh." });
+      return;
     }
     
     setIsLoading(true);
@@ -91,11 +90,10 @@ export default function LoginPage() {
       const result = await signInWithPhoneNumber(auth, phone, recaptchaVerifierRef.current);
       setConfirmationResult(result);
       setIsOtpSent(true);
-      toast({ title: "OTP Sent", description: "Please check your phone for the code." });
+      toast({ title: "OTP Sent", description: "Check your phone for the verification code." });
     } catch (error: any) {
       console.error("Phone sign-in error:", error);
-      toast({ variant: "destructive", title: "Failed to Send OTP", description: error.message });
-      // Reset reCAPTCHA on error
+      toast({ variant: "destructive", title: "Sign-in failed", description: error.message });
       if (recaptchaVerifierRef.current) {
         recaptchaVerifierRef.current.clear();
         recaptchaVerifierRef.current = new RecaptchaVerifier(auth, 'recaptcha-container', { size: 'normal' });
@@ -111,9 +109,9 @@ export default function LoginPage() {
     setIsLoading(true);
     try {
       await confirmationResult.confirm(otp);
-      toast({ title: "Success", description: "You have been signed in." });
+      toast({ title: "Welcome!", description: "You have been signed in successfully." });
     } catch (error: any) {
-      toast({ variant: "destructive", title: "Invalid Code", description: "The verification code you entered is incorrect." });
+      toast({ variant: "destructive", title: "Invalid code", description: "Please check the code and try again." });
     } finally {
       setIsLoading(false);
     }
@@ -125,7 +123,7 @@ export default function LoginPage() {
     try {
       await signInWithPopup(auth, new GoogleAuthProvider());
     } catch (error: any) {
-      toast({ variant: "destructive", title: "Login Failed", description: error.message });
+      toast({ variant: "destructive", title: "Google login failed", description: error.message });
     } finally {
       setIsLoading(false);
     }
@@ -173,7 +171,9 @@ export default function LoginPage() {
                     </div>
                   </div>
                   <div id="recaptcha-container" className="flex justify-center my-4 overflow-hidden border rounded-md p-2 bg-card min-h-[100px]"></div>
-                  <Button className="w-full" onClick={handlePhoneSignIn} disabled={isLoading || !phone}>Send Verification Code</Button>
+                  <Button className="w-full" onClick={handlePhoneSignIn} disabled={isLoading || !phone}>
+                    {isLoading ? <Loader className="mr-2 h-4 w-4 animate-spin" /> : "Send Verification Code"}
+                  </Button>
                 </div>
               ) : (
                 <div className="space-y-4">

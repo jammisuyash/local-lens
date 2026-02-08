@@ -1,4 +1,3 @@
-
 'use client';
 
 import type { ReactElement } from 'react';
@@ -72,7 +71,6 @@ export default function Home(): ReactElement {
     useCollection<AppUser>(volunteersQuery);
 
   useEffect(() => {
-    // Only process posts if we have a user and posts have finished loading
     if (!user || isLoadingPosts || !allPosts) {
       setFinalPosts([]);
       return;
@@ -86,7 +84,7 @@ export default function Home(): ReactElement {
 
     const processPosts = async () => {
       const postsWithDistance = allPosts.map((post) => {
-          const timestamp = post.timestamp instanceof Timestamp ? post.timestamp.toDate() : new Date(post.timestamp);
+          const timestamp = post.timestamp instanceof Timestamp ? post.timestamp.toDate() : new Date(post.timestamp as any);
           const distance = location && post.lat != null && post.lng != null
               ? calculateDistance(location.latitude, location.longitude, post.lat, post.lng)
               : Infinity;
@@ -148,15 +146,12 @@ export default function Home(): ReactElement {
       <div className="lg:grid lg:grid-cols-3 lg:gap-8">
         <div className="lg:col-span-2">
           {locationError && (
-            <Alert
-              variant="default"
-              className="mb-6 bg-yellow-50 border-yellow-200 text-yellow-800 dark:bg-yellow-900/30 dark:border-yellow-800 dark:text-yellow-300 [&>svg]:text-yellow-600 dark:[&>svg]:text-yellow-400"
-            >
+            <Alert variant="default" className="mb-6 bg-yellow-50 border-yellow-200 text-yellow-800">
               <AlertCircle className="h-4 w-4" />
               <AlertTitle>Showing Global Feed</AlertTitle>
               <AlertDescription>
-                Could not get your location. Please enable location services.
-                <Button variant="secondary" size="sm" onClick={getLocation} className="mt-2 ml-auto block">
+                Location services are disabled. Enable location for nearby results.
+                <Button variant="outline" size="sm" onClick={getLocation} className="mt-2 ml-auto block">
                   Retry
                 </Button>
               </AlertDescription>
@@ -174,10 +169,8 @@ export default function Home(): ReactElement {
           {postsError && (
             <Alert variant="destructive">
               <AlertCircle className="h-4 w-4" />
-              <AlertTitle>Error loading posts</AlertTitle>
-              <AlertDescription>
-                Something went wrong. Please check your connection and try again.
-              </AlertDescription>
+              <AlertTitle>Error loading feed</AlertTitle>
+              <AlertDescription>Please refresh the page or check your connection.</AlertDescription>
             </Alert>
           )}
 
@@ -198,16 +191,12 @@ export default function Home(): ReactElement {
                 </div>
             )
           ) : (
-            <div className="mt-12 flex flex-col items-center justify-center gap-4 rounded-lg border-2 border-dashed border-border bg-card p-12 text-center">
-              <MapPinOff className="h-12 w-12 text-muted-foreground" />
-              <h2 className="text-xl font-semibold">Nothing to see here... yet!</h2>
-              <p className="max-w-md text-muted-foreground">
-                {feedType === 'nearby'
-                  ? `There are no posts within a ${POST_RADIUS_KM}km radius.`
-                  : 'No posts have been created yet.'}
-              </p>
+            <div className="mt-12 flex flex-col items-center justify-center gap-4 rounded-lg border-2 border-dashed p-12 text-center bg-card">
+              <MapPinOff className="h-12 w-12 text-muted-foreground opacity-50" />
+              <h2 className="text-xl font-semibold">No posts found</h2>
+              <p className="max-w-md text-muted-foreground">Try switching to the Global feed or be the first to post something new!</p>
               <Button asChild>
-                <Link href="/create-post">Be the First to Post</Link>
+                <Link href="/create-post">Create New Post</Link>
               </Button>
             </div>
           )}
