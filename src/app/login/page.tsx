@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Logo } from "@/components/icons";
 import { useEffect, useState, useRef } from "react";
 import { useToast } from "@/hooks/use-toast";
@@ -40,7 +40,6 @@ export default function LoginPage() {
   const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isOtpSent, setIsOtpSent] = useState(false);
-  const [isVerifierReady, setIsVerifierReady] = useState(false);
 
   const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
   const auth = useAuth();
@@ -60,9 +59,10 @@ export default function LoginPage() {
     try {
       recaptchaVerifierRef.current = new RecaptchaVerifier(auth, 'recaptcha-container', {
         size: 'normal',
-        callback: () => setIsVerifierReady(true),
+        callback: () => {
+          console.log('reCAPTCHA solved');
+        },
         'expired-callback': () => {
-          setIsVerifierReady(false);
           toast({ variant: "destructive", title: "Security check expired", description: "Please solve reCAPTCHA again." });
         }
       });
@@ -94,6 +94,7 @@ export default function LoginPage() {
     } catch (error: any) {
       console.error("Phone sign-in error:", error);
       toast({ variant: "destructive", title: "Sign-in failed", description: error.message });
+      // Reset reCAPTCHA on error
       if (recaptchaVerifierRef.current) {
         recaptchaVerifierRef.current.clear();
         recaptchaVerifierRef.current = new RecaptchaVerifier(auth, 'recaptcha-container', { size: 'normal' });

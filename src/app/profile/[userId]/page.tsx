@@ -4,7 +4,7 @@ import { useEffect, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useDoc, useCollection, useFirestore, useUser } from '@/firebase';
 import { doc, collection, query, where, orderBy, Timestamp } from 'firebase/firestore';
-import type { User, Post, PostWithDistance } from '@/lib/types';
+import type { User, Post } from '@/lib/types';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
@@ -83,7 +83,6 @@ export default function UserProfilePage() {
   return (
     <div className="container mx-auto max-w-4xl py-10 px-4">
       <div className="flex flex-col items-center md:items-start md:flex-row gap-8">
-        {/* Profile Sidebar */}
         <Card className="w-full md:w-64 md:sticky md:top-24 text-center md:text-left shadow-lg">
             <CardContent className="p-6 flex flex-col items-center">
                 <Avatar className="h-32 w-32 mb-4 border-4 border-primary shadow-md">
@@ -116,7 +115,6 @@ export default function UserProfilePage() {
             </CardContent>
         </Card>
 
-        {/* Activity Feed */}
         <div className="flex-1 w-full">
           <h2 className="text-2xl font-bold font-headline mb-6">Recent Activity</h2>
           {postsWithDistance.length > 0 ? (
