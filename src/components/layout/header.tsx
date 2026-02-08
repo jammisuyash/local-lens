@@ -37,8 +37,6 @@ export default function Header() {
 
   const { data: userProfile, isLoading: isProfileLoading } = useDoc<User>(userProfileRef);
 
-  // This effect determines if the UI should be rendered.
-  // It waits until both user auth state and profile data loading are complete.
   useEffect(() => {
     if (!isUserLoading && !isProfileLoading) {
       setIsReady(true);
@@ -58,12 +56,12 @@ export default function Header() {
         await sendEmailVerification(user);
         toast({
           title: 'Verification Email Sent',
-          description: 'Please check your inbox to verify your email address.',
+          description: 'Check your inbox to verify your account.',
         });
       } catch (error: any) {
         toast({
           variant: 'destructive',
-          title: 'Error Sending Email',
+          title: 'Error',
           description: error.message,
         });
       }
@@ -79,21 +77,21 @@ export default function Header() {
 
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-border/40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-      <div className="container flex h-14 max-w-6xl items-center">
-        <Link href="/" className="mr-6 flex items-center space-x-2">
-          <Logo className="h-6 w-6 text-primary" />
-          <span className="font-bold sm:inline-block font-headline">
+    <header className="sticky top-0 z-50 w-full glass shadow-sm">
+      <div className="container flex h-16 max-w-6xl items-center px-4 md:px-8">
+        <Link href="/" className="mr-8 flex items-center space-x-2.5 transition-opacity hover:opacity-80">
+          <Logo className="h-7 w-7 text-primary" />
+          <span className="text-xl font-bold font-headline tracking-tight text-slate-900 dark:text-white">
             LocalLens
           </span>
         </Link>
-        <div className="flex flex-1 items-center justify-end space-x-2">
+        <div className="flex flex-1 items-center justify-end space-x-3">
           
           {isReady && (
             <>
               {user ? (
-                 <div className='flex items-center gap-2'>
-                    <Button asChild size="sm">
+                 <div className='flex items-center gap-3'>
+                    <Button asChild size="sm" className="hidden sm:flex rounded-full shadow-md px-5">
                       <Link href="/create-post">
                         <PlusCircle className="mr-2 h-4 w-4" />
                         New Post
@@ -101,17 +99,17 @@ export default function Header() {
                     </Button>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" className="relative h-9 w-9 rounded-full">
-                          <Avatar className="h-9 w-9">
+                        <Button variant="ghost" className="relative h-10 w-10 rounded-full ring-2 ring-primary/10 ring-offset-2 transition-all hover:ring-primary/30">
+                          <Avatar className="h-10 w-10 shadow-inner">
                             <AvatarImage src={userProfile?.avatarUrl || user.photoURL || undefined} alt={userProfile?.name || user.displayName || ''} />
-                            <AvatarFallback>{getInitials(userProfile?.name || user.displayName)}</AvatarFallback>
+                            <AvatarFallback className="bg-primary/5 text-primary font-bold">{getInitials(userProfile?.name || user.displayName)}</AvatarFallback>
                           </Avatar>
                         </Button>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent className="w-56" align="end" forceMount>
-                        <DropdownMenuLabel className="font-normal">
-                          <div className="flex flex-col space-y-1">
-                            <p className="text-sm font-medium leading-none">{userProfile?.name || user.displayName}</p>
+                      <DropdownMenuContent className="w-64 mt-2 shadow-xl border-none p-2" align="end" forceMount>
+                        <DropdownMenuLabel className="font-normal p-3">
+                          <div className="flex flex-col space-y-1.5">
+                            <p className="text-sm font-bold leading-none">{userProfile?.name || user.displayName || 'Neighbor'}</p>
                             {user.email && (
                               <div className="flex items-center">
                                 <p className="text-xs leading-none text-muted-foreground truncate">
@@ -119,41 +117,45 @@ export default function Header() {
                                 </p>
                                 {!isGoogleProvider && (
                                   user.emailVerified ? (
-                                    <MailCheck className="h-3 w-3 ml-1 text-green-500" />
+                                    <MailCheck className="h-3 w-3 ml-1.5 text-emerald-500" />
                                   ) : (
-                                    <AlertTriangle className="h-3 w-3 ml-1 text-yellow-500" />
+                                    <AlertTriangle className="h-3 w-3 ml-1.5 text-amber-500" />
                                   )
                                 )}
                               </div>
                             )}
                           </div>
                         </DropdownMenuLabel>
-                        <DropdownMenuSeparator />
-                        {!user.emailVerified && !isGoogleProvider && (
-                          <DropdownMenuItem onClick={handleResendVerification} className="text-yellow-600 focus:bg-yellow-50 focus:text-yellow-700">
-                              <AlertTriangle className="mr-2 h-4 w-4" />
-                              <span>Verify Email</span>
+                        <DropdownMenuSeparator className="bg-slate-100" />
+                        <div className="p-1">
+                          {!user.emailVerified && !isGoogleProvider && (
+                            <DropdownMenuItem onClick={handleResendVerification} className="rounded-md text-amber-600 focus:bg-amber-50 focus:text-amber-700">
+                                <AlertTriangle className="mr-2.5 h-4 w-4" />
+                                <span>Verify Email</span>
+                            </DropdownMenuItem>
+                          )}
+                          <DropdownMenuItem onClick={() => router.push(`/profile/${user.uid}`)} className="rounded-md cursor-pointer">
+                            <UserIcon className="mr-2.5 h-4 w-4" />
+                            <span>My Profile</span>
                           </DropdownMenuItem>
-                        )}
-                        <DropdownMenuItem onClick={() => router.push('/complete-profile')}>
-                          <UserIcon className="mr-2 h-4 w-4" />
-                          <span>Profile</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => router.push('/volunteer-hub')}>
-                          <HandHeart className="mr-2 h-4 w-4" />
-                          <span>Volunteer Hub</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem onClick={handleLogout}>
-                          <LogOut className="mr-2 h-4 w-4" />
-                          <span>Log out</span>
-                        </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => router.push('/volunteer-hub')} className="rounded-md cursor-pointer">
+                            <HandHeart className="mr-2.5 h-4 w-4" />
+                            <span>Volunteer Hub</span>
+                          </DropdownMenuItem>
+                        </div>
+                        <DropdownMenuSeparator className="bg-slate-100" />
+                        <div className="p-1">
+                          <DropdownMenuItem onClick={handleLogout} className="rounded-md text-destructive focus:bg-destructive/10 cursor-pointer">
+                            <LogOut className="mr-2.5 h-4 w-4" />
+                            <span>Log out</span>
+                          </DropdownMenuItem>
+                        </div>
                       </DropdownMenuContent>
                     </DropdownMenu>
                  </div>
               ) : (
-                <Button variant="secondary" asChild>
-                  <Link href="/login">Login</Link>
+                <Button variant="default" asChild className="rounded-full px-6">
+                  <Link href="/login">Sign In</Link>
                 </Button>
               )}
             </>
