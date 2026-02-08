@@ -22,8 +22,10 @@ import {
   ConfirmationResult,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
 } from "firebase/auth";
-import { Loader, Phone as PhoneIcon, AlertCircle } from "lucide-react";
+import { Loader, Phone as PhoneIcon, Mail, Lock, AlertCircle } from "lucide-react";
 
 const GoogleIcon = () => (
   <svg className="mr-2 h-4 w-4" viewBox="0 0 48 48">
@@ -37,9 +39,12 @@ const GoogleIcon = () => (
 export default function LoginPage() {
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isOtpSent, setIsOtpSent] = useState(false);
+  const [authMethod, setAuthMethod] = useState<"email" | "phone">("email");
 
   const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
   const auth = useAuth();
@@ -54,22 +59,12 @@ export default function LoginPage() {
   }, [user, isUserLoading, router]);
 
   useEffect(() => {
-    if (!auth || recaptchaVerifierRef.current) return;
+    if (!auth || recaptchaVerifierRef.current || authMethod !== "phone") return;
 
     const initRecaptcha = () => {
       try {
         recaptchaVerifierRef.current = new RecaptchaVerifier(auth, 'recaptcha-container', {
           size: 'normal',
-          callback: () => {
-            console.log('reCAPTCHA solved');
-          },
-          'expired-callback': () => {
-            toast({ 
-              variant: "destructive", 
-              title: "Security check expired", 
-              description: "Please solve reCAPTCHA again." 
-            });
-          }
         });
         recaptchaVerifierRef.current.render();
       } catch (error) {
@@ -85,20 +80,17 @@ export default function LoginPage() {
         recaptchaVerifierRef.current = null;
       }
     };
-  }, [auth, toast]);
+  }, [auth, authMethod]);
 
   const handlePhoneSignIn = async () => {
-    if (!auth || !phone || !recaptchaVerifierRef.current) {
-      toast({ variant: "destructive", title: "Error", description: "Login system is not ready. Please refresh." });
-      return;
-    }
+    if (!auth || !phone || !recaptchaVerifierRef.current) return;
 
     let formattedPhone = phone.trim();
     if (!formattedPhone.startsWith('+')) {
       toast({ 
         variant: "destructive", 
         title: "Invalid Format", 
-        description: "Please include the country code starting with '+' (e.g., +1 555 123 4567)" 
+        description: "Include country code (e.g., +1 555 123 4567)" 
       });
       return;
     }
@@ -108,20 +100,18 @@ export default function LoginPage() {
       const result = await signInWithPhoneNumber(auth, formattedPhone, recaptchaVerifierRef.current);
       setConfirmationResult(result);
       setIsOtpSent(true);
-      toast({ title: "OTP Sent", description: "Check your phone for the verification code." });
+      toast({ title: "OTP Sent", description: "Check your phone." });
     } catch (error: any) {
       console.error("Phone sign-in error:", error);
-      let msg = "Check the phone number format (+ country code first).";
-      if (error.code === 'auth/invalid-phone-number') msg = "The phone number format is invalid. Use: +[country-code][number]";
-      if (error.code === 'auth/network-request-failed') msg = "Network error. Please check your connection and try again.";
-      
+      let msg = "Could not send SMS. Please try Email login instead.";
+      if (error.code === 'auth/billing-not-enabled') {
+        msg = "Phone Auth requires a Blaze plan. Please use Email login below.";
+      }
       toast({ variant: "destructive", title: "Sign-in failed", description: msg });
-      
-      // Reset reCAPTCHA on error
       if (recaptchaVerifierRef.current) {
         recaptchaVerifierRef.current.clear();
-        recaptchaVerifierRef.current = new RecaptchaVerifier(auth, 'recaptcha-container', { size: 'normal' });
-        recaptchaVerifierRef.current.render();
+        recaptchaVerifierRef.current = null;
+        setAuthMethod("email"); // Fallback
       }
     } finally {
       setIsLoading(false);
@@ -133,9 +123,27 @@ export default function LoginPage() {
     setIsLoading(true);
     try {
       await confirmationResult.confirm(otp);
-      toast({ title: "Welcome!", description: "You have been signed in successfully." });
+      toast({ title: "Welcome!", description: "Signed in successfully." });
     } catch (error: any) {
-      toast({ variant: "destructive", title: "Invalid code", description: "Please check the code and try again." });
+      toast({ variant: "destructive", title: "Invalid code", description: "Try again." });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleEmailAuth = async (type: 'login' | 'signup') => {
+    if (!auth || !email || !password) return;
+    setIsLoading(true);
+    try {
+      if (type === 'signup') {
+        await createUserWithEmailAndPassword(auth, email, password);
+        toast({ title: "Account Created", description: "Welcome to LocalLens!" });
+      } else {
+        await signInWithEmailAndPassword(auth, email, password);
+        toast({ title: "Welcome Back", description: "Signed in successfully." });
+      }
+    } catch (error: any) {
+      toast({ variant: "destructive", title: "Authentication Failed", description: error.message });
     } finally {
       setIsLoading(false);
     }
@@ -180,45 +188,60 @@ export default function LoginPage() {
           <div className="relative">
             <div className="absolute inset-0 flex items-center"><span className="w-full border-t" /></div>
             <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-background px-2 text-muted-foreground">Or use Phone</span>
+              <span className="bg-background px-2 text-muted-foreground">Or choose method</span>
             </div>
           </div>
-          <Tabs defaultValue="phone" className="w-full">
-            <TabsContent value="phone" className="pt-2">
+          <Tabs value={authMethod} onValueChange={(v) => setAuthMethod(v as any)} className="w-full">
+            <TabsList className="grid w-full grid-cols-2 mb-4">
+              <TabsTrigger value="email">Email</TabsTrigger>
+              <TabsTrigger value="phone">Phone</TabsTrigger>
+            </TabsList>
+            
+            <TabsContent value="email" className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="email">Email Address</Label>
+                <div className="relative">
+                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input id="email" type="email" placeholder="name@example.com" value={email} onChange={e => setEmail(e.target.value)} disabled={isLoading} className="pl-9" />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="password">Password</Label>
+                <div className="relative">
+                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input id="password" type="password" placeholder="••••••••" value={password} onChange={e => setPassword(e.target.value)} disabled={isLoading} className="pl-9" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <Button onClick={() => handleEmailAuth('login')} disabled={isLoading || !email || !password}>Login</Button>
+                <Button variant="outline" onClick={() => handleEmailAuth('signup')} disabled={isLoading || !email || !password}>Sign Up</Button>
+              </div>
+            </TabsContent>
+
+            <TabsContent value="phone">
               {!isOtpSent ? (
                 <div className="space-y-4">
                   <div className="space-y-2">
                     <Label htmlFor="phone">Phone Number</Label>
                     <div className="relative">
                       <PhoneIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                      <Input 
-                        id="phone" 
-                        type="tel" 
-                        placeholder="+1 555 123 4567" 
-                        value={phone} 
-                        onChange={e => setPhone(e.target.value)} 
-                        disabled={isLoading} 
-                        className="pl-9" 
-                      />
+                      <Input id="phone" type="tel" placeholder="+1 555 123 4567" value={phone} onChange={e => setPhone(e.target.value)} disabled={isLoading} className="pl-9" />
                     </div>
-                    <p className="text-[10px] text-muted-foreground flex items-center gap-1">
-                      <AlertCircle className="h-3 w-3" /> Must include + and country code
-                    </p>
                   </div>
-                  <div id="recaptcha-container" className="flex justify-center my-4 overflow-hidden border rounded-md p-2 bg-card min-h-[100px]"></div>
+                  <div id="recaptcha-container" className="flex justify-center my-2 overflow-hidden border rounded-md p-2 bg-card min-h-[100px]"></div>
                   <Button className="w-full" onClick={handlePhoneSignIn} disabled={isLoading || !phone}>
-                    {isLoading ? <Loader className="mr-2 h-4 w-4 animate-spin" /> : "Send Verification Code"}
+                    {isLoading ? <Loader className="mr-2 h-4 w-4 animate-spin" /> : "Send Code"}
                   </Button>
                 </div>
               ) : (
                 <div className="space-y-4">
                   <div className="space-y-2">
-                    <Label htmlFor="otp">Verification Code</Label>
+                    <Label htmlFor="otp">6-Digit Code</Label>
                     <Input id="otp" type="text" placeholder="123456" value={otp} onChange={e => setOtp(e.target.value)} disabled={isLoading} className="text-center text-2xl tracking-widest font-mono" maxLength={6} />
                   </div>
                   <Button className="w-full" onClick={handleOtpSubmit} disabled={isLoading || !otp}>Verify Code</Button>
                   <Button variant="ghost" size="sm" className="w-full text-xs" onClick={() => setIsOtpSent(false)} disabled={isLoading}>
-                    Wait, that's not my number / Resend
+                    Back
                   </Button>
                 </div>
               )}
