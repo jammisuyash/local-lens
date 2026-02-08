@@ -56,21 +56,28 @@ export default function LoginPage() {
   useEffect(() => {
     if (!auth || recaptchaVerifierRef.current) return;
 
-    try {
-      // Create a VISIBLE recaptcha verifier to avoid race conditions
-      recaptchaVerifierRef.current = new RecaptchaVerifier(auth, 'recaptcha-container', {
-        size: 'normal',
-        callback: () => {
-          console.log('reCAPTCHA solved');
-        },
-        'expired-callback': () => {
-          toast({ variant: "destructive", title: "Security check expired", description: "Please solve reCAPTCHA again." });
-        }
-      });
-      recaptchaVerifierRef.current.render();
-    } catch (error) {
-      console.error("Error initializing reCAPTCHA:", error);
-    }
+    const initRecaptcha = () => {
+      try {
+        recaptchaVerifierRef.current = new RecaptchaVerifier(auth, 'recaptcha-container', {
+          size: 'normal',
+          callback: () => {
+            console.log('reCAPTCHA solved');
+          },
+          'expired-callback': () => {
+            toast({ 
+              variant: "destructive", 
+              title: "Security check expired", 
+              description: "Please solve reCAPTCHA again." 
+            });
+          }
+        });
+        recaptchaVerifierRef.current.render();
+      } catch (error) {
+        console.error("Error initializing reCAPTCHA:", error);
+      }
+    };
+
+    initRecaptcha();
 
     return () => {
       if (recaptchaVerifierRef.current) {
@@ -86,7 +93,6 @@ export default function LoginPage() {
       return;
     }
 
-    // Ensure phone is in E.164 format (e.g., +15551234567)
     let formattedPhone = phone.trim();
     if (!formattedPhone.startsWith('+')) {
       toast({ 
@@ -107,10 +113,11 @@ export default function LoginPage() {
       console.error("Phone sign-in error:", error);
       let msg = "Check the phone number format (+ country code first).";
       if (error.code === 'auth/invalid-phone-number') msg = "The phone number format is invalid. Use: +[country-code][number]";
+      if (error.code === 'auth/network-request-failed') msg = "Network error. Please check your connection and try again.";
       
       toast({ variant: "destructive", title: "Sign-in failed", description: msg });
       
-      // Reset reCAPTCHA on error to allow retry
+      // Reset reCAPTCHA on error
       if (recaptchaVerifierRef.current) {
         recaptchaVerifierRef.current.clear();
         recaptchaVerifierRef.current = new RecaptchaVerifier(auth, 'recaptcha-container', { size: 'normal' });

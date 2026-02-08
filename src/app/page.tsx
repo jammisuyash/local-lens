@@ -47,7 +47,6 @@ export default function Home(): ReactElement {
   const [finalPosts, setFinalPosts] = useState<PostWithDistance[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
 
-  // CRITICAL: Gate all queries by user authentication to prevent permission errors
   const postsQuery = useMemo(() => {
     if (!firestore || !user) return null;
     return query(
