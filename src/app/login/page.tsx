@@ -25,7 +25,7 @@ import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
 } from "firebase/auth";
-import { Loader, Phone as PhoneIcon, Mail, Lock, AlertCircle } from "lucide-react";
+import { Loader, Phone as PhoneIcon, Mail, Lock } from "lucide-react";
 
 const GoogleIcon = () => (
   <svg className="mr-2 h-4 w-4" viewBox="0 0 48 48">
@@ -106,7 +106,7 @@ export default function LoginPage() {
       const result = await signInWithPhoneNumber(auth, formattedPhone, recaptchaVerifierRef.current);
       setConfirmationResult(result);
       setIsOtpSent(true);
-      toast({ title: "OTP Sent", description: "Check your phone for the code." });
+      toast({ title: "OTP Sent", description: "Check your phone for the verification code." });
     } catch (error: any) {
       console.error("Phone sign-in error:", error);
       let msg = "Could not send SMS.";
@@ -117,7 +117,6 @@ export default function LoginPage() {
       if (recaptchaVerifierRef.current) {
         recaptchaVerifierRef.current.clear();
         recaptchaVerifierRef.current = null;
-        // Trigger a re-render to re-init recaptcha if needed, but safer to switch to email
       }
     } finally {
       setIsLoading(false);
