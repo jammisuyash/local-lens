@@ -1,3 +1,4 @@
+
 'use client';
 
 import 'mapbox-gl/dist/mapbox-gl.css';
@@ -41,7 +42,7 @@ export default function MapView({ posts, initialViewState }: MapViewProps) {
         </Marker>
     )), [posts]);
 
-    if (!mapboxToken) {
+    if (!mapboxToken || mapboxToken === '') {
         return (
             <div className="flex h-full w-full items-center justify-center bg-muted/50 rounded-[2rem] border-2 border-dashed border-slate-200">
                 <div className="text-center p-6">
