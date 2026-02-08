@@ -18,11 +18,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { useEffect, useMemo, useState } from 'react';
 import { useToast } from '@/hooks/use-toast';
-
 
 export default function Header() {
   const { user, isUserLoading } = useUser();
@@ -44,7 +43,6 @@ export default function Header() {
       setIsReady(true);
     }
   }, [isUserLoading, isProfileLoading]);
-
 
   const handleLogout = async () => {
     if(!auth) return;
@@ -76,7 +74,6 @@ export default function Header() {
   }
   
   const isGoogleProvider = user?.providerData?.some(p => p.providerId === GoogleAuthProvider.PROVIDER_ID);
-
 
   return (
     <header className="sticky top-0 z-50 w-full glass">
