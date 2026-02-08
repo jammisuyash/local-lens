@@ -2,7 +2,7 @@
 
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { useState, useMemo } from 'react';
-import Map, { Marker, Popup } from 'react-map-gl';
+import ReactMap, { Marker, Popup } from 'react-map-gl';
 import type { PostWithDistance } from '@/lib/types';
 import { getPinColor } from '@/lib/utils';
 import MapPopup from './map-popup';
@@ -43,10 +43,7 @@ export default function MapView({ posts, initialViewState }: MapViewProps) {
         </Marker>
     )), [posts]);
 
-    // Handle token error from Mapbox GL JS runtime
-    const onMapError = (e: any) => {
-        // Log the error but don't crash the component
-        console.warn('Mapbox error encountered. This may be due to token domain restrictions.');
+    const onMapError = () => {
         setMapError(true);
     };
 
@@ -74,7 +71,7 @@ export default function MapView({ posts, initialViewState }: MapViewProps) {
 
     return (
         <div className="w-full h-full relative group">
-            <Map
+            <ReactMap
                 initialViewState={initialViewState}
                 style={{width: '100%', height: '100%'}}
                 mapStyle="mapbox://styles/mapbox/streets-v12"
@@ -96,7 +93,7 @@ export default function MapView({ posts, initialViewState }: MapViewProps) {
                         <MapPopup post={selectedPost} />
                     </Popup>
                 )}
-            </Map>
+            </ReactMap>
         </div>
     )
 }
