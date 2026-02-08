@@ -1,8 +1,9 @@
+
 'use client';
 
 import type { ReactElement } from 'react';
 import { useState, useEffect, useMemo } from 'react';
-import { AlertCircle, MapPinOff } from 'lucide-react';
+import { AlertCircle, MapPinOff, Loader } from 'lucide-react';
 import Link from 'next/link';
 import {
   collection,
@@ -47,7 +48,7 @@ export default function Home(): ReactElement {
   const [finalPosts, setFinalPosts] = useState<PostWithDistance[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
 
-  // Gated queries by user authentication to avoid permission errors
+  // CRITICAL: Gate all queries by user authentication to prevent permission errors
   const postsQuery = useMemo(() => {
     if (!firestore || !user) return null;
     return query(
@@ -71,7 +72,7 @@ export default function Home(): ReactElement {
     useCollection<AppUser>(volunteersQuery);
 
   useEffect(() => {
-    // Only process posts if we have a user and posts have loaded
+    // Only process posts if we have a user and posts have finished loading
     if (!user || isLoadingPosts || !allPosts) {
       setFinalPosts([]);
       return;
@@ -132,27 +133,8 @@ export default function Home(): ReactElement {
 
   if (isLoading) {
     return (
-      <div className="container mx-auto max-w-6xl p-4 lg:p-8">
-        <div className="lg:grid lg:grid-cols-3 lg:gap-8">
-          <div className="lg:col-span-2">
-            <div className="my-6 flex justify-between items-center">
-              <Skeleton className="h-10 w-48" />
-              <Skeleton className="h-10 w-64" />
-            </div>
-            <div className="grid gap-6">
-              {[...Array(3)].map((_, i) => (
-                <div key={i} className="space-y-3 rounded-lg border p-4">
-                  <Skeleton className="h-48 w-full rounded-md" />
-                  <Skeleton className="h-6 w-3/4" />
-                  <Skeleton className="h-4 w-full" />
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="hidden lg:block">
-            <Skeleton className="h-96 w-full mt-20" />
-          </div>
-        </div>
+      <div className="container mx-auto max-w-6xl p-4 lg:p-8 flex items-center justify-center min-h-[50vh]">
+        <Loader className="h-10 w-10 animate-spin text-primary" />
       </div>
     );
   }
@@ -194,7 +176,7 @@ export default function Home(): ReactElement {
               <AlertCircle className="h-4 w-4" />
               <AlertTitle>Error loading posts</AlertTitle>
               <AlertDescription>
-                Something went wrong. Please refresh the page.
+                Something went wrong. Please check your connection and try again.
               </AlertDescription>
             </Alert>
           )}

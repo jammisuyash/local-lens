@@ -1,3 +1,4 @@
+
 'use client';
 
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/tabs";
 import { Logo } from "@/components/icons";
 import { useEffect, useState, useRef } from "react";
 import { useToast } from "@/hooks/use-toast";
@@ -20,9 +21,6 @@ import {
   RecaptchaVerifier,
   signInWithPhoneNumber,
   ConfirmationResult,
-  sendSignInLinkToEmail,
-  isSignInWithEmailLink,
-  signInWithEmailLink,
   GoogleAuthProvider,
   signInWithPopup,
 } from "firebase/auth";
@@ -38,13 +36,11 @@ const GoogleIcon = () => (
 );
 
 export default function LoginPage() {
-  const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState("");
   const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isOtpSent, setIsOtpSent] = useState(false);
-  const [isEmailLinkSent, setIsEmailLinkSent] = useState(false);
 
   const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
   const auth = useAuth();
@@ -59,64 +55,36 @@ export default function LoginPage() {
   }, [user, isUserLoading, router]);
 
   useEffect(() => {
-    if (!auth) return;
+    if (!auth || recaptchaVerifierRef.current) return;
 
-    // Check for Email Link sign-in
-    if (isSignInWithEmailLink(auth, window.location.href)) {
-      let storedEmail = window.localStorage.getItem('emailForSignIn');
-      if (!storedEmail) {
-        storedEmail = window.prompt('Please provide your email for confirmation');
-      }
-      if (storedEmail) {
-        setIsLoading(true);
-        signInWithEmailLink(auth, storedEmail, window.location.href)
-          .then(() => {
-            toast({ title: "Success", description: "Signed in with email link." });
-          })
-          .catch((error) => toast({ variant: "destructive", title: "Sign In Failed", description: error.message }))
-          .finally(() => setIsLoading(false));
-      }
-    }
-
-    // Initialize reCAPTCHA - Visible for better stability
-    if (!recaptchaVerifierRef.current) {
-      recaptchaVerifierRef.current = new RecaptchaVerifier(auth, 'recaptcha-container', {
-        size: 'normal',
-        callback: () => {
-          console.log('reCAPTCHA resolved');
-        },
-        'expired-callback': () => {
-          toast({ variant: "destructive", title: "Security Check Expired", description: "Please solve the reCAPTCHA again." });
-        }
-      });
-      recaptchaVerifierRef.current.render().catch(console.error);
+    try {
+        recaptchaVerifierRef.current = new RecaptchaVerifier(auth, 'recaptcha-container', {
+            size: 'normal',
+            callback: () => {
+                console.log('reCAPTCHA resolved');
+            },
+            'expired-callback': () => {
+                toast({ variant: "destructive", title: "Security Check Expired", description: "Please solve the reCAPTCHA again." });
+            }
+        });
+        recaptchaVerifierRef.current.render();
+    } catch (error) {
+        console.error("Error initializing reCAPTCHA:", error);
     }
 
     return () => {
-      if (recaptchaVerifierRef.current) {
-        recaptchaVerifierRef.current.clear();
-        recaptchaVerifierRef.current = null;
-      }
-    }
+        if (recaptchaVerifierRef.current) {
+            recaptchaVerifierRef.current.clear();
+            recaptchaVerifierRef.current = null;
+        }
+    };
   }, [auth, toast]);
 
-  const handleEmailSignIn = async () => {
-    if (!auth || !email) return;
-    setIsLoading(true);
-    try {
-      await sendSignInLinkToEmail(auth, email, { url: `${window.location.origin}/login`, handleCodeInApp: true });
-      window.localStorage.setItem('emailForSignIn', email);
-      setIsEmailLinkSent(true);
-      toast({ title: "Check Your Email", description: "Sign-in link sent." });
-    } catch (error: any) {
-      toast({ variant: "destructive", title: "Sign In Failed", description: error.message });
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   const handlePhoneSignIn = async () => {
-    if (!auth || !phone || !recaptchaVerifierRef.current) return;
+    if (!auth || !phone || !recaptchaVerifierRef.current) {
+        toast({ variant: "destructive", title: "Error", description: "Security check not ready. Please refresh." });
+        return;
+    }
     
     setIsLoading(true);
     try {
@@ -125,8 +93,9 @@ export default function LoginPage() {
       setIsOtpSent(true);
       toast({ title: "OTP Sent", description: "Please check your phone for the code." });
     } catch (error: any) {
+      console.error("Phone sign-in error:", error);
       toast({ variant: "destructive", title: "Failed to Send OTP", description: error.message });
-      // Reset reCAPTCHA if it fails
+      // Reset reCAPTCHA on error
       if (recaptchaVerifierRef.current) {
         recaptchaVerifierRef.current.clear();
         recaptchaVerifierRef.current = new RecaptchaVerifier(auth, 'recaptcha-container', { size: 'normal' });
@@ -193,27 +162,7 @@ export default function LoginPage() {
             </div>
           </div>
           <Tabs defaultValue="phone" className="w-full">
-            <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="phone" disabled={isLoading}>Phone</TabsTrigger>
-              <TabsTrigger value="email" disabled={isLoading}>Email</TabsTrigger>
-            </TabsList>
-            <TabsContent value="email" className="pt-4">
-              {isEmailLinkSent ? (
-                <div className="flex flex-col items-center justify-center text-center p-4">
-                  <MailCheck className="h-12 w-12 text-green-500 mb-4" />
-                  <p className="text-sm">We've sent a magic link to your email. Click it to log in!</p>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="email">Email Address</Label>
-                    <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} disabled={isLoading} placeholder="jane@example.com" />
-                  </div>
-                  <Button onClick={handleEmailSignIn} className="w-full" disabled={isLoading || !email}>Send Magic Link</Button>
-                </div>
-              )}
-            </TabsContent>
-            <TabsContent value="phone" className="pt-4">
+            <TabsContent value="phone" className="pt-2">
               {!isOtpSent ? (
                 <div className="space-y-4">
                   <div className="space-y-2">
@@ -223,10 +172,7 @@ export default function LoginPage() {
                       <Input id="phone" type="tel" placeholder="+1 555 000 0000" value={phone} onChange={e => setPhone(e.target.value)} disabled={isLoading} className="pl-9" />
                     </div>
                   </div>
-                  <div className="text-xs text-muted-foreground bg-muted p-2 rounded-md">
-                    Note: Please use your full international phone number (e.g., +1 for USA).
-                  </div>
-                  <div id="recaptcha-container" className="flex justify-center my-4 overflow-hidden border rounded-md p-2 bg-card"></div>
+                  <div id="recaptcha-container" className="flex justify-center my-4 overflow-hidden border rounded-md p-2 bg-card min-h-[100px]"></div>
                   <Button className="w-full" onClick={handlePhoneSignIn} disabled={isLoading || !phone}>Send Verification Code</Button>
                 </div>
               ) : (
