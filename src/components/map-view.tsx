@@ -45,7 +45,8 @@ export default function MapView({ posts, initialViewState }: MapViewProps) {
 
     // Handle token error from Mapbox GL JS runtime
     const onMapError = (e: any) => {
-        console.error('Mapbox error:', e);
+        // Log the error but don't crash the component
+        console.warn('Mapbox error encountered. This may be due to token domain restrictions.');
         setMapError(true);
     };
 
