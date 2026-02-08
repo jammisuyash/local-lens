@@ -63,8 +63,14 @@ export default function LoginPage() {
 
     const initRecaptcha = () => {
       try {
+        const container = document.getElementById('recaptcha-container');
+        if (!container) return;
+        
         recaptchaVerifierRef.current = new RecaptchaVerifier(auth, 'recaptcha-container', {
           size: 'normal',
+          callback: () => {
+             console.log("reCAPTCHA solved");
+          }
         });
         recaptchaVerifierRef.current.render();
       } catch (error) {
@@ -90,7 +96,7 @@ export default function LoginPage() {
       toast({ 
         variant: "destructive", 
         title: "Invalid Format", 
-        description: "Include country code (e.g., +1 555 123 4567)" 
+        description: "Include country code (e.g., +15551234567)" 
       });
       return;
     }
@@ -100,18 +106,18 @@ export default function LoginPage() {
       const result = await signInWithPhoneNumber(auth, formattedPhone, recaptchaVerifierRef.current);
       setConfirmationResult(result);
       setIsOtpSent(true);
-      toast({ title: "OTP Sent", description: "Check your phone." });
+      toast({ title: "OTP Sent", description: "Check your phone for the code." });
     } catch (error: any) {
       console.error("Phone sign-in error:", error);
-      let msg = "Could not send SMS. Please try Email login instead.";
+      let msg = "Could not send SMS.";
       if (error.code === 'auth/billing-not-enabled') {
-        msg = "Phone Auth requires a Blaze plan. Please use Email login below.";
+        msg = "Phone Auth requires a Blaze plan. Please use Email login instead.";
       }
       toast({ variant: "destructive", title: "Sign-in failed", description: msg });
       if (recaptchaVerifierRef.current) {
         recaptchaVerifierRef.current.clear();
         recaptchaVerifierRef.current = null;
-        setAuthMethod("email"); // Fallback
+        // Trigger a re-render to re-init recaptcha if needed, but safer to switch to email
       }
     } finally {
       setIsLoading(false);
@@ -225,10 +231,12 @@ export default function LoginPage() {
                     <Label htmlFor="phone">Phone Number</Label>
                     <div className="relative">
                       <PhoneIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                      <Input id="phone" type="tel" placeholder="+1 555 123 4567" value={phone} onChange={e => setPhone(e.target.value)} disabled={isLoading} className="pl-9" />
+                      <Input id="phone" type="tel" placeholder="+15551234567" value={phone} onChange={e => setPhone(e.target.value)} disabled={isLoading} className="pl-9" />
                     </div>
                   </div>
-                  <div id="recaptcha-container" className="flex justify-center my-2 overflow-hidden border rounded-md p-2 bg-card min-h-[100px]"></div>
+                  <div className="flex justify-center my-4">
+                     <div id="recaptcha-container"></div>
+                  </div>
                   <Button className="w-full" onClick={handlePhoneSignIn} disabled={isLoading || !phone}>
                     {isLoading ? <Loader className="mr-2 h-4 w-4 animate-spin" /> : "Send Code"}
                   </Button>

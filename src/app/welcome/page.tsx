@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Logo } from '@/components/icons';
 import { useUser, useDoc, useFirestore } from '@/firebase';
@@ -20,31 +20,34 @@ export default function WelcomePage() {
   const firestore = useFirestore();
   const [quote, setQuote] = useState('');
 
-  // Get user profile to check if it's complete
-  const userProfileRef = useDoc(user && firestore ? doc(firestore, 'users', user.uid) : null);
-  const { data: userProfile, isLoading: isProfileLoading } = userProfileRef;
+  // Properly memoize the user profile ref to avoid infinite render loops
+  const userProfileDocRef = useMemo(() => {
+    if (!user || !firestore) return null;
+    return doc(firestore, 'users', user.uid);
+  }, [user, firestore]);
+
+  const { data: userProfile, isLoading: isProfileLoading } = useDoc(userProfileDocRef);
   
   useEffect(() => {
-    // Pick a random quote on component mount
     setQuote(quotes[Math.floor(Math.random() * quotes.length)]);
+  }, []);
 
+  useEffect(() => {
     if (isUserLoading || isProfileLoading) {
-      return; // Wait until we know user and profile status
+      return;
     }
 
     const timer = setTimeout(() => {
       if (user) {
-        // If user profile is complete (has a name), go to role selection, otherwise complete profile
         if (userProfile?.name) {
           router.push('/role-selection');
         } else {
           router.push('/complete-profile');
         }
       } else {
-        // If no user found after loading, go to login
         router.push('/login');
       }
-    }, 4000); // 4-second delay for animations and quote reading
+    }, 4000);
 
     return () => clearTimeout(timer);
   }, [router, user, userProfile, isUserLoading, isProfileLoading]);
@@ -53,21 +56,21 @@ export default function WelcomePage() {
     <div className="flex h-screen flex-col items-center justify-center gap-6 bg-background overflow-hidden p-4 text-center">
       <div 
         style={{ animationFillMode: 'forwards' }}
-        className="flex animate-in fade-in zoom-in-75 duration-1500 items-center gap-4 text-4xl font-bold font-headline"
+        className="flex animate-in fade-in zoom-in-75 duration-1000 items-center gap-4 text-4xl font-bold font-headline"
       >
         <Logo className="h-12 w-12 text-primary" />
         <span className="sr-only">LocalLens</span>
       </div>
       <div 
         style={{ animationFillMode: 'forwards' }}
-        className="flex animate-in fade-in slide-in-from-bottom-10 duration-1000 delay-1000 items-center gap-4 text-4xl font-bold font-headline"
+        className="flex animate-in fade-in slide-in-from-bottom-10 duration-1000 delay-500 items-center gap-4 text-4xl font-bold font-headline"
       >
         <span>Welcome to LocalLens</span>
       </div>
       {quote && (
         <p 
           style={{ animationFillMode: 'forwards' }}
-          className="animate-in fade-in slide-in-from-bottom-8 duration-1500 delay-2000 text-lg text-muted-foreground max-w-2xl"
+          className="animate-in fade-in slide-in-from-bottom-8 duration-1000 delay-1000 text-lg text-muted-foreground max-w-2xl"
         >
           &ldquo;{quote}&rdquo;
         </p>
