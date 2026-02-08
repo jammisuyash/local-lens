@@ -1,32 +1,81 @@
-/**
- * Import function triggers from their respective submodules:
- *
- * import {onCall} from "firebase-functions/v2/https";
- * import {onDocumentWritten} from "firebase-functions/v2/firestore";
- *
- * See a full list of supported triggers at https://firebase.google.com/docs/functions
- */
+import * as functions from "firebase-functions/v1";
+import * as admin from "firebase-admin";
 
-import {setGlobalOptions} from "firebase-functions";
-import {onRequest} from "firebase-functions/https";
-import * as logger from "firebase-functions/logger";
+admin.initializeApp();
+const db = admin.firestore();
 
-// Start writing functions
-// https://firebase.google.com/docs/functions/typescript
+/* =========================
+   HEALTH CHECK
+========================= */
+export const healthCheck = functions.https.onRequest((req, res) => {
+  res.send("LocalLens backend is running 🚀");
+});
 
-// For cost control, you can set the maximum number of containers that can be
-// running at the same time. This helps mitigate the impact of unexpected
-// traffic spikes by instead downgrading performance. This limit is a
-// per-function limit. You can override the limit for each function using the
-// `maxInstances` option in the function's options, e.g.
-// `onRequest({ maxInstances: 5 }, (req, res) => { ... })`.
-// NOTE: setGlobalOptions does not apply to functions using the v1 API. V1
-// functions should each use functions.runWith({ maxInstances: 10 }) instead.
-// In the v1 API, each function can only serve one request per container, so
-// this will be the maximum concurrent request count.
-setGlobalOptions({ maxInstances: 10 });
+/* =========================
+   AI URGENCY ANALYSIS
+========================= */
+export const analyzeUrgency = functions.https.onCall(
+  async (data: any, context: functions.https.CallableContext) => {
+    if (!context.auth) {
+      throw new functions.https.HttpsError(
+        "unauthenticated",
+        "Login required"
+      );
+    }
 
-// export const helloWorld = onRequest((request, response) => {
-//   logger.info("Hello logs!", {structuredData: true});
-//   response.send("Hello from Firebase!");
-// });
+    const text = `${data.title ?? ""} ${data.description ?? ""}`.toLowerCase();
+
+    let urgency = "Low";
+    if (text.includes("accident") || text.includes("danger")) urgency = "High";
+    else if (text.includes("leak") || text.includes("blocked")) urgency = "Medium";
+
+    return { urgency };
+  }
+);
+
+/* =========================
+   CREATE POST
+========================= */
+export const createPost = functions.https.onCall(
+  async (data: any, context: functions.https.CallableContext) => {
+    if (!context.auth) {
+      throw new functions.https.HttpsError(
+        "unauthenticated",
+        "Login required"
+      );
+    }
+
+    const post = {
+      ...data,
+      createdBy: context.auth.uid,
+      status: "Open",
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    };
+
+    const ref = await db.collection("posts").add(post);
+    return { postId: ref.id };
+  }
+);
+
+/* =========================
+   MARK RESOLVED
+========================= */
+export const markResolved = functions.https.onCall(
+  async (data: any, context: functions.https.CallableContext) => {
+    if (!context.auth) {
+      throw new functions.https.HttpsError(
+        "unauthenticated",
+        "Login required"
+      );
+    }
+
+    await db.collection("posts").doc(data.postId).update({
+      status: "Resolved",
+      resolvedBy: context.auth.uid,
+      resolvedAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+
+    return { success: true };
+  }
+);
+

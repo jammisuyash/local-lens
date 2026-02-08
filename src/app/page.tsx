@@ -1,4 +1,3 @@
-
 'use client';
 
 import type { ReactElement } from 'react';
@@ -48,7 +47,7 @@ export default function Home(): ReactElement {
   const [finalPosts, setFinalPosts] = useState<PostWithDistance[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
 
-  // 🔹 Strictly gate queries by user authentication state
+  // Gated queries by user authentication to avoid permission errors
   const postsQuery = useMemo(() => {
     if (!firestore || !user) return null;
     return query(
@@ -72,6 +71,7 @@ export default function Home(): ReactElement {
     useCollection<AppUser>(volunteersQuery);
 
   useEffect(() => {
+    // Only process posts if we have a user and posts have loaded
     if (!user || isLoadingPosts || !allPosts) {
       setFinalPosts([]);
       return;
