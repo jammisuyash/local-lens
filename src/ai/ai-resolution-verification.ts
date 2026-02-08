@@ -44,6 +44,12 @@ const prompt = ai.definePrompt({
   name: 'verifyResolutionPrompt',
   input: {schema: VerifyResolutionInputSchema},
   output: {schema: VerifyResolutionOutputSchema},
+  config: {
+    safetySettings: [
+      { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_LOW_AND_ABOVE' },
+      { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_MEDIUM_AND_ABOVE' },
+    ],
+  },
   prompt: `You are an AI assistant tasked with verifying community-submitted issue resolutions.
 
   Your goal is to determine if the "after" image genuinely shows a successful resolution of the problem described in the text and shown in the "before" image.

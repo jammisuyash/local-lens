@@ -38,6 +38,12 @@ const prompt = ai.definePrompt({
   name: 'prioritizeIssuePrompt',
   input: {schema: PrioritizeIssueInputSchema},
   output: {schema: PrioritizeIssueOutputSchema},
+  config: {
+    safetySettings: [
+      { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_MEDIUM_AND_ABOVE' },
+      { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_MEDIUM_AND_ABOVE' },
+    ],
+  },
   prompt: `You are an AI assistant designed to evaluate the urgency of community issues.
 
   Analyze the following issue post to determine its urgency level (low, medium, or high).
