@@ -19,7 +19,7 @@ export default function UserProfilePage() {
   const router = useRouter();
   const { user, isUserLoading: isAuthLoading } = useUser();
 
-  // Redirect to login if not authenticated (rules prevent unauthorized reads)
+  // Redirect to login if not authenticated
   useEffect(() => {
     if (!isAuthLoading && !user) {
       router.push('/login');

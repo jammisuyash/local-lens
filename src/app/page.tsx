@@ -45,9 +45,9 @@ export default function Home(): ReactElement {
   const [feedType, setFeedType] = useState<'nearby' | 'global'>('global');
   const [viewType, setViewType] = useState<ViewType>('list');
   const [finalPosts, setFinalPosts] = useState<PostWithDistance[]>([]);
-  const [isProcessing, setIsProcessing] = useState(true);
+  const [isProcessing, setIsProcessing] = useState(false);
 
-  // 🔹 Firestore queries - Only run if user is authenticated to avoid permission errors
+  // 🔹 Firestore queries - ONLY run if user is authenticated to avoid permission errors
   const postsQuery = useMemo(() => {
     if (!firestore || !user) return null;
     return query(
@@ -71,57 +71,33 @@ export default function Home(): ReactElement {
   const { data: volunteers, isLoading: isLoadingVolunteers } =
     useCollection<AppUser>(volunteersQuery);
 
-  // 🔹 Effect to process and sort data when dependencies change
+  // 🔹 Effect to process and sort data
   useEffect(() => {
-    if (!user || isLoadingPosts) {
-      setIsProcessing(true);
-      return;
-    }
-
-    if (!allPosts) {
+    if (!user || isLoadingPosts || !allPosts) {
       setFinalPosts([]);
-      setIsProcessing(false);
       return;
     }
 
     let cancelled = false;
     setIsProcessing(true);
 
-    // Determine feed type based on location
     const currentFeedType = location ? 'nearby' : 'global';
     setFeedType(currentFeedType);
 
-    // 1. Normalize and filter posts
-    const postsWithDistance = allPosts
-      .map((post) => {
-        const timestamp =
-          post.timestamp instanceof Timestamp
-            ? post.timestamp.toDate()
-            : new Date(post.timestamp);
+    const processPosts = async () => {
+      // 1. Normalize and filter posts
+      const postsWithDistance = allPosts.map((post) => {
+          const timestamp = post.timestamp instanceof Timestamp ? post.timestamp.toDate() : new Date(post.timestamp);
+          const distance = location && post.lat != null && post.lng != null
+              ? calculateDistance(location.latitude, location.longitude, post.lat, post.lng)
+              : Infinity;
+          return { ...post, timestamp, distance };
+        })
+        .filter((post) => currentFeedType === 'global' ? true : post.distance <= POST_RADIUS_KM);
 
-        const distance =
-          location && post.lat != null && post.lng != null
-            ? calculateDistance(
-                location.latitude,
-                location.longitude,
-                post.lat,
-                post.lng
-              )
-            : Infinity;
-
-        return { ...post, timestamp, distance };
-      })
-      .filter((post) =>
-        currentFeedType === 'global' ? true : post.distance <= POST_RADIUS_KM
-      );
-
-    // 2. Sort posts
-    async function sortPosts() {
+      // 2. Sort posts
       let sorted = [...postsWithDistance];
-      const effectiveSort =
-        currentFeedType === 'global' && sortType === 'distance'
-          ? 'priority'
-          : sortType;
+      const effectiveSort = currentFeedType === 'global' && sortType === 'distance' ? 'priority' : sortType;
 
       switch (effectiveSort) {
         case 'latest':
@@ -135,7 +111,7 @@ export default function Home(): ReactElement {
           break;
         case 'priority':
         default:
-          sorted = await Promise.resolve(prioritizePosts(sorted));
+          sorted = prioritizePosts(sorted);
           break;
       }
 
@@ -143,9 +119,9 @@ export default function Home(): ReactElement {
         setFinalPosts(sorted);
         setIsProcessing(false);
       }
-    }
+    };
 
-    sortPosts();
+    processPosts();
 
     return () => {
       cancelled = true;
@@ -153,7 +129,9 @@ export default function Home(): ReactElement {
   }, [allPosts, location, sortType, isLoadingPosts, user]);
 
   const isLoading = isAuthLoading || (user && (isLoadingPosts || isProcessing || isLoadingVolunteers));
-  const initialViewState = location ? { latitude: location.latitude, longitude: location.longitude, zoom: 12 } : { latitude: 34.0522, longitude: -118.2437, zoom: 9 };
+  const initialViewState = location 
+    ? { latitude: location.latitude, longitude: location.longitude, zoom: 12 } 
+    : { latitude: 34.0522, longitude: -118.2437, zoom: 9 };
 
   if (isLoading) {
     return (
@@ -198,14 +176,8 @@ export default function Home(): ReactElement {
               <AlertCircle className="h-4 w-4" />
               <AlertTitle>Showing Global Feed</AlertTitle>
               <AlertDescription>
-                Could not get your location. Please enable location services to
-                see nearby posts.
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={getLocation}
-                  className="mt-2 ml-auto block"
-                >
+                Could not get your location. Please enable location services to see nearby posts.
+                <Button variant="secondary" size="sm" onClick={getLocation} className="mt-2 ml-auto block">
                   Retry
                 </Button>
               </AlertDescription>
@@ -225,7 +197,7 @@ export default function Home(): ReactElement {
               <AlertCircle className="h-4 w-4" />
               <AlertTitle>Error loading posts</AlertTitle>
               <AlertDescription>
-                Something went wrong. Please try again later.
+                Something went wrong. Please refresh the page.
               </AlertDescription>
             </Alert>
           )}
@@ -249,9 +221,7 @@ export default function Home(): ReactElement {
           ) : (
             <div className="mt-12 flex flex-col items-center justify-center gap-4 rounded-lg border-2 border-dashed border-border bg-card p-12 text-center">
               <MapPinOff className="h-12 w-12 text-muted-foreground" />
-              <h2 className="text-xl font-semibold">
-                Nothing to see here... yet!
-              </h2>
+              <h2 className="text-xl font-semibold">Nothing to see here... yet!</h2>
               <p className="max-w-md text-muted-foreground">
                 {feedType === 'nearby'
                   ? `There are no posts within a ${POST_RADIUS_KM}km radius. Be the first to post in your area!`

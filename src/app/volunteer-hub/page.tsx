@@ -87,16 +87,16 @@ export default function VolunteerHubPage() {
     useDoc<User>(userDocRef);
 
   const volunteersQuery = useMemo(() => {
-    if (!firestore) return null;
+    if (!firestore || !user) return null; // Gate by user auth
     return query(collection(firestore, 'users'), where('isVolunteer', '==', true));
-  }, [firestore]);
+  }, [firestore, user]);
 
   const { data: volunteers, isLoading: isLoadingVolunteers } =
     useCollection<User>(volunteersQuery);
 
   const teamsQuery = useMemo(
-    () => (firestore ? collection(firestore, 'teams') : null),
-    [firestore]
+    () => (firestore && user ? collection(firestore, 'teams') : null), // Gate by user auth
+    [firestore, user]
   );
   const { data: allTeams, isLoading: isLoadingTeams } =
     useCollection<Team>(teamsQuery);
@@ -109,17 +109,16 @@ export default function VolunteerHubPage() {
   const { data: userTeam, isLoading: isUserTeamLoading } = useDoc<Team>(userTeamRef);
   
   const teamMembersQuery = useMemo(() => {
-    if (!firestore || !userTeam?.memberIds || userTeam.memberIds.length === 0) {
+    if (!firestore || !user || !userTeam?.memberIds || userTeam.memberIds.length === 0) {
       return null;
     }
     return query(
       collection(firestore, 'users'), 
       where('id', 'in', userTeam.memberIds)
     );
-  }, [firestore, userTeam]);
+  }, [firestore, user, userTeam]);
 
   const { data: teamMembers, isLoading: isLoadingTeamMembers } = useCollection<User>(teamMembersQuery);
-
 
   useEffect(() => {
     setIsClient(true);
@@ -133,8 +132,7 @@ export default function VolunteerHubPage() {
       toast({
         variant: 'destructive',
         title: 'Could not register',
-        description:
-          'You must be logged in and have location services enabled.',
+        description: 'You must be logged in and have location enabled.',
       });
       return;
     }
@@ -145,10 +143,7 @@ export default function VolunteerHubPage() {
       longitude: location.longitude,
     };
     setDocumentNonBlocking(userDocRef, userData, { merge: true });
-    toast({
-      title: 'Registration Successful!',
-      description: "You're now registered as a community volunteer. Thank you!",
-    });
+    toast({ title: 'Registration Successful!', description: "You're now a volunteer. Thank you!" });
     setIsSubmitting(false);
   };
   
@@ -157,7 +152,7 @@ export default function VolunteerHubPage() {
     setIsSubmitting(true);
     
     if (userProfile.teamId) {
-        toast({ variant: 'destructive', title: 'Already in a team', description: 'You must leave your current team before creating a new one.' });
+        toast({ variant: 'destructive', title: 'Already in a team', description: 'Leave your current team first.' });
         setIsSubmitting(false);
         return;
     }
@@ -171,16 +166,13 @@ export default function VolunteerHubPage() {
           longitude: location.longitude,
           memberIds: [user.uid],
       };
-      
       const newTeamRef = await addDoc(collection(firestore, 'teams'), newTeamData);
-      
       if (newTeamRef) {
           setDocumentNonBlocking(userDocRef, { teamId: newTeamRef.id }, { merge: true });
-          toast({ title: 'Team Created!', description: `Your new team "${newTeamName}" is ready.` });
+          toast({ title: 'Team Created!', description: `Team "${newTeamName}" is ready.` });
       }
     } catch(e) {
-      console.error(e);
-      toast({ variant: 'destructive', title: 'Error Creating Team', description: 'There was a problem creating your team.'})
+      toast({ variant: 'destructive', title: 'Error', description: 'Problem creating team.'})
     } finally {
         setIsSubmitting(false);
         setCreateTeamOpen(false);
@@ -192,55 +184,42 @@ export default function VolunteerHubPage() {
   const handleJoinTeam = async (teamId: string) => {
     if (!user || !firestore || !userDocRef || !userProfile) return;
      if (userProfile.teamId) {
-        toast({ variant: 'destructive', title: 'Already in a team', description: 'You must leave your current team to join another.' });
+        toast({ variant: 'destructive', title: 'Already in a team', description: 'Leave your current team first.' });
         return;
     }
-    
     const teamRef = doc(firestore, 'teams', teamId);
-    
     try {
       const batch = writeBatch(firestore);
       batch.update(teamRef, { memberIds: arrayUnion(user.uid) });
       batch.update(userDocRef, { teamId });
-      
       await batch.commit();
-      toast({ title: 'Welcome to the team!', description: 'You have successfully joined the team.' });
+      toast({ title: 'Welcome!', description: 'You joined the team.' });
     } catch (e) {
-       console.error(e);
-       toast({ variant: 'destructive', title: 'Error Joining Team', description: 'There was a problem joining the team.'})
+       toast({ variant: 'destructive', title: 'Error', description: 'Problem joining team.'})
     }
   }
 
   const handleLeaveTeam = async () => {
     if (!user || !firestore || !userDocRef || !userTeam) return;
-    
     const teamRef = doc(firestore, 'teams', userTeam.id);
     const batch = writeBatch(firestore);
-
-    // Set teamId to null in the user's profile
     batch.update(userDocRef, { teamId: null });
-
     if (userTeam.memberIds.length <= 1) {
-        // If the user is the last member, delete the team document
         batch.delete(teamRef);
     } else {
-        // Otherwise, just remove the user from the team's member list. If they are leader, re-assign.
         const updates: any = { memberIds: arrayRemove(user.uid) };
         if (userTeam.leaderId === user.uid) {
             updates.leaderId = userTeam.memberIds.find(id => id !== user.uid);
         }
         batch.update(teamRef, updates);
     }
-    
     try {
       await batch.commit();
-      toast({ title: 'You have left the team.' });
+      toast({ title: 'Left the team.' });
     } catch (e) {
-      console.error(e);
-      toast({ variant: 'destructive', title: 'Error Leaving Team', description: 'There was a problem leaving the team.'})
+      toast({ variant: 'destructive', title: 'Error', description: 'Problem leaving team.'})
     }
   }
-
 
   const volunteersWithDistance: VolunteerWithDistance[] = useMemo(() => {
     if (!volunteers) return [];
@@ -248,15 +227,7 @@ export default function VolunteerHubPage() {
     return volunteers
       .map((v) => ({
         ...v,
-        distance:
-          v.latitude && v.longitude
-            ? calculateDistance(
-                location.latitude,
-                location.longitude,
-                v.latitude,
-                v.longitude
-              )
-            : undefined,
+        distance: v.latitude && v.longitude ? calculateDistance(location.latitude, location.longitude, v.latitude, v.longitude) : undefined,
       }))
       .sort((a, b) => {
         if (a.distance === undefined) return 1;
@@ -275,40 +246,14 @@ export default function VolunteerHubPage() {
     .sort((a,b) => a.distance - b.distance);
   }, [allTeams, location, userProfile]);
 
-  const isLoading =
-    isUserLoading ||
-    isProfileLoading ||
-    isLoadingVolunteers ||
-    isLoadingTeams ||
-    isUserTeamLoading;
+  const isLoading = isUserLoading || isProfileLoading || isLoadingVolunteers || isLoadingTeams || isUserTeamLoading;
 
   if (!isClient || isLoading) {
     return (
       <div className="container mx-auto max-w-4xl py-10">
         <Skeleton className="h-10 w-64 mb-4" />
         <Skeleton className="h-6 w-96 mb-8" />
-        <Card>
-          <CardHeader>
-            <Skeleton className="h-8 w-48" />
-          </CardHeader>
-          <CardContent>
-            <Skeleton className="h-10 w-full" />
-          </CardContent>
-        </Card>
-        <div className="mt-8 grid md:grid-cols-2 gap-8">
-          <div>
-            <Skeleton className="h-8 w-56 mb-4" />
-            <div className="space-y-4">
-              {[...Array(3)].map((_, i) => <Skeleton key={i} className="h-16 w-full" />)}
-            </div>
-          </div>
-           <div>
-            <Skeleton className="h-8 w-56 mb-4" />
-            <div className="space-y-4">
-              {[...Array(2)].map((_, i) => <Skeleton key={i} className="h-24 w-full" />)}
-            </div>
-          </div>
-        </div>
+        <Card><CardHeader><Skeleton className="h-8 w-48" /></CardHeader><CardContent><Skeleton className="h-10 w-full" /></CardContent></Card>
       </div>
     );
   }
@@ -316,194 +261,94 @@ export default function VolunteerHubPage() {
   return (
     <div className="container mx-auto max-w-5xl py-10">
       <h1 className="text-3xl font-bold font-headline">Volunteer Hub</h1>
-      <p className="mt-2 text-muted-foreground">
-        Join local heroes, form teams, and make a bigger impact together.
-      </p>
-
+      <p className="mt-2 text-muted-foreground">Join local heroes and form teams.</p>
       {!userProfile?.isVolunteer ? (
         <Card className="mt-8 text-center max-w-md mx-auto">
-          <CardHeader>
-            <CardTitle>Become a Volunteer</CardTitle>
-            <CardDescription>
-              Register as a volunteer to join teams and help your community. Your general location will be shared to help coordinate efforts.
-            </CardDescription>
-          </CardHeader>
+          <CardHeader><CardTitle>Become a Volunteer</CardTitle></CardHeader>
           <CardContent>
-            <Button
-              onClick={handleRegister}
-              disabled={isSubmitting || !location}
-            >
-              {isSubmitting ? (
-                <Loader className="mr-2 h-4 w-4 animate-spin" />
-              ) : (
-                <HandHeart className="mr-2 h-4 w-4" />
-              )}
-              {location
-                ? 'Register as a Volunteer'
-                : 'Enable location to register'}
+            <Button onClick={handleRegister} disabled={isSubmitting || !location}>
+              {isSubmitting ? <Loader className="mr-2 h-4 w-4 animate-spin" /> : <HandHeart className="mr-2 h-4 w-4" />}
+              {location ? 'Register as a Volunteer' : 'Enable location to register'}
             </Button>
           </CardContent>
         </Card>
       ) : (
         <div className="mt-8 grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
-          {/* Left Column: Team Mgmt */}
           <div className="lg:col-span-1 flex flex-col gap-6">
              <Card>
                 <CardHeader>
                     <div className="flex justify-between items-center">
                         <CardTitle>My Team</CardTitle>
-                        {userTeam && (
-                            <Button variant="destructive" size="sm" onClick={handleLeaveTeam}>
-                                <LogOut className="mr-2 h-4 w-4" /> Leave
-                            </Button>
-                        )}
+                        {userTeam && <Button variant="destructive" size="sm" onClick={handleLeaveTeam}><LogOut className="mr-2 h-4 w-4" /> Leave</Button>}
                     </div>
                 </CardHeader>
                 <CardContent>
-                    {isUserTeamLoading ? <Loader className="animate-spin" /> : userTeam ? (
+                    {userTeam ? (
                         <div>
                             <h3 className="text-xl font-semibold mb-1">{userTeam.name}</h3>
                             <p className="text-muted-foreground text-sm mb-4">{userTeam.description}</p>
-                            <h4 className="font-semibold mb-2 text-sm">Members ({teamMembers?.length || 0})</h4>
                             <div className="space-y-3">
-                                {isLoadingTeamMembers ? <Loader className="animate-spin" /> : teamMembers?.map(member => (
+                                {teamMembers?.map(member => (
                                     <div key={member.id} className="flex items-center gap-2 text-sm">
-                                        <Avatar className="h-8 w-8">
-                                            <AvatarImage src={member.avatarUrl} />
-                                            <AvatarFallback>{member.name?.charAt(0)}</AvatarFallback>
-                                        </Avatar>
-                                        <div>
-                                            <span className='font-semibold'>{member.name}</span>
-                                            {member.id === userTeam.leaderId && <Badge variant="secondary" className="ml-2 text-xs">Leader</Badge>}
-                                        </div>
+                                        <Avatar className="h-8 w-8"><AvatarImage src={member.avatarUrl} /><AvatarFallback>{member.name?.charAt(0)}</AvatarFallback></Avatar>
+                                        <div><span className='font-semibold'>{member.name}</span>{member.id === userTeam.leaderId && <Badge variant="secondary" className="ml-2 text-xs">Leader</Badge>}</div>
                                     </div>
                                 ))}
                             </div>
                         </div>
                     ) : (
                         <div className='text-center py-4'>
-                            <p className="text-muted-foreground mb-4">You are not part of a team yet.</p>
-                             <Button onClick={() => setCreateTeamOpen(true)}>
-                                <PlusCircle className="mr-2 h-4 w-4" />
-                                Create a Team
-                            </Button>
+                            <p className="text-muted-foreground mb-4">No team yet.</p>
+                             <Button onClick={() => setCreateTeamOpen(true)}><PlusCircle className="mr-2 h-4 w-4" /> Create a Team</Button>
                         </div>
                     )}
                 </CardContent>
             </Card>
-
           </div>
-          
-          {/* Right Column: Teams & Volunteers */}
           <div className="lg:col-span-2 flex flex-col gap-8">
-            {/* Join Team Section */}
             {!userTeam && (
               <div>
-                <h2 className="text-2xl font-bold font-headline mb-4">Join a Nearby Team</h2>
-                <Card>
-                  <CardContent className="p-4 space-y-4">
-                    {nearbyTeams.length > 0 ? (
-                      nearbyTeams.map((team) => (
-                        <div key={team.id} className="flex items-center justify-between rounded-md border p-4">
+                <h2 className="text-2xl font-bold font-headline mb-4">Nearby Teams</h2>
+                <Card><CardContent className="p-4 space-y-4">
+                    {nearbyTeams.map((team) => (
+                        <div key={team.id} className="flex items-center justify-between border p-4 rounded-md">
                           <div>
                             <p className="font-semibold text-lg">{team.name}</p>
-                            <p className="text-sm text-muted-foreground">{team.description}</p>
-                            <div className="flex items-center gap-3 text-xs text-muted-foreground mt-2">
-                                  <div className="flex items-center gap-1.5"><MapPin className="h-3 w-3 text-primary"/><span>{team.distance?.toFixed(1)} km away</span></div>
-                                  <div className="flex items-center gap-1.5"><Users className="h-3 w-3 text-primary"/><span>{team.memberIds.length} members</span></div>
-                            </div>
+                            <p className="text-sm text-muted-foreground truncate max-w-xs">{team.description}</p>
                           </div>
-                          <Button size="sm" onClick={() => handleJoinTeam(team.id)}>
-                              <UserPlus className="mr-2 h-4 w-4" />
-                              Join
-                          </Button>
+                          <Button size="sm" onClick={() => handleJoinTeam(team.id)}>Join</Button>
                         </div>
-                      ))
-                    ) : (
-                      <p className="text-sm text-muted-foreground text-center py-8">
-                        No teams found within a {TEAMS_RADIUS_KM}km radius. Why not start one?
-                      </p>
-                    )}
-                  </CardContent>
-                </Card>
+                    ))}
+                </CardContent></Card>
               </div>
             )}
-
-            {/* All Volunteers Section */}
             <div>
-              <h2 className="text-2xl font-bold font-headline mb-4">
-                All Volunteers ({volunteers?.length || 0})
-              </h2>
-              <Card>
-                <CardContent className="p-0">
-                  <div className="divide-y divide-border max-h-[500px] overflow-y-auto">
-                    {volunteersWithDistance.map((volunteer) => (
-                      <div
-                        key={volunteer.id}
-                        className="flex items-center gap-4 p-4"
-                      >
-                        <Avatar>
-                          <AvatarImage
-                            src={volunteer.avatarUrl}
-                            alt={volunteer.name}
-                          />
-                          <AvatarFallback>
-                            {volunteer.name?.charAt(0) || 'V'}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div className="flex-1">
-                          <p className="font-semibold">{volunteer.name}</p>
-                          <p className="text-sm text-muted-foreground">
-                            {volunteer.email}
-                          </p>
-                        </div>
-                        {volunteer.distance !== undefined && (
-                          <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                            <MapPin className="h-4 w-4 text-primary" />
-                            <span>{volunteer.distance.toFixed(1)} km away</span>
-                          </div>
-                        )}
+              <h2 className="text-2xl font-bold font-headline mb-4">All Volunteers</h2>
+              <Card><CardContent className="p-0 max-h-[400px] overflow-auto">
+                    {volunteersWithDistance.map((v) => (
+                      <div key={v.id} className="flex items-center gap-4 p-4 border-b">
+                        <Avatar><AvatarImage src={v.avatarUrl} /><AvatarFallback>{v.name?.charAt(0)}</AvatarFallback></Avatar>
+                        <div className="flex-1"><p className="font-semibold">{v.name}</p></div>
+                        {v.distance !== undefined && <span className="text-xs text-muted-foreground">{v.distance.toFixed(1)} km</span>}
                       </div>
                     ))}
-                  </div>
-                </CardContent>
-              </Card>
+              </CardContent></Card>
             </div>
           </div>
         </div>
       )}
-      
-       {/* Create Team Dialog */}
       <Dialog open={isCreateTeamOpen} onOpenChange={setCreateTeamOpen}>
         <DialogContent>
-            <DialogHeader>
-                <DialogTitle>Create a New Team</DialogTitle>
-                <DialogDescription>
-                    Start a new volunteer team to tackle issues in your community.
-                </DialogDescription>
-            </DialogHeader>
+            <DialogHeader><DialogTitle>Create Team</DialogTitle></DialogHeader>
             <div className="grid gap-4 py-4">
-                <div className="grid gap-2">
-                    <Label htmlFor="team-name">Team Name</Label>
-                    <Input id="team-name" value={newTeamName} onChange={(e) => setNewTeamName(e.target.value)} placeholder="e.g., The Park Rangers" />
-                </div>
-                 <div className="grid gap-2">
-                    <Label htmlFor="team-description">Description</Label>
-                    <Textarea id="team-description" value={newTeamDescription} onChange={(e) => setNewTeamDescription(e.target.value)} placeholder="What is your team's mission?" />
-                </div>
+                <Input value={newTeamName} onChange={(e) => setNewTeamName(e.target.value)} placeholder="Team Name" />
+                <Textarea value={newTeamDescription} onChange={(e) => setNewTeamDescription(e.target.value)} placeholder="Description" />
             </div>
             <DialogFooter>
-                <DialogClose asChild>
-                    <Button variant="outline">Cancel</Button>
-                </DialogClose>
-                <Button onClick={handleCreateTeam} disabled={isSubmitting || !newTeamName}>
-                    {isSubmitting && <Loader className="mr-2 h-4 w-4 animate-spin" />}
-                    Create Team
-                </Button>
+                <Button onClick={handleCreateTeam} disabled={isSubmitting || !newTeamName}>Create</Button>
             </DialogFooter>
         </DialogContent>
       </Dialog>
-
     </div>
   );
 }

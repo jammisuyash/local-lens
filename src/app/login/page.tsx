@@ -57,7 +57,7 @@ export default function LoginPage() {
       router.push('/welcome');
     }
   }, [user, isUserLoading, router]);
-  
+
   useEffect(() => {
     if (!auth || !isSignInWithEmailLink(auth, window.location.href)) return;
 
@@ -77,16 +77,18 @@ export default function LoginPage() {
       .finally(() => setIsLoading(false));
   }, [auth, router, toast]);
 
-  const setupRecaptcha = () => {
+  const initRecaptcha = () => {
     if (!auth || recaptchaVerifierRef.current) return;
     try {
       recaptchaVerifierRef.current = new RecaptchaVerifier(auth, 'recaptcha-container', {
-        size: 'normal',
-        callback: () => {}
+        size: 'normal', // Visible reCAPTCHA is most reliable
+        callback: () => {
+          console.log('Recaptcha resolved');
+        }
       });
       recaptchaVerifierRef.current.render();
     } catch (err) {
-      console.error("Recaptcha Setup Error:", err);
+      console.error("Recaptcha Init Error:", err);
     }
   };
 
@@ -109,8 +111,9 @@ export default function LoginPage() {
     if (!auth) return;
     
     if (!recaptchaVerifierRef.current) {
-      toast({ variant: "destructive", title: "Error", description: "Security check not ready. Please refresh." });
-      return;
+        toast({ variant: "destructive", title: "Error", description: "Please complete the security check first." });
+        initRecaptcha();
+        return;
     }
 
     setIsLoading(true);
@@ -118,12 +121,15 @@ export default function LoginPage() {
       const result = await signInWithPhoneNumber(auth, phone, recaptchaVerifierRef.current);
       setConfirmationResult(result);
       setIsOtpSent(true);
-      toast({ title: "OTP Sent", description: "Check your phone." });
+      toast({ title: "OTP Sent", description: "Check your phone for the verification code." });
     } catch (error: any) {
       toast({ variant: "destructive", title: "Failed", description: error.message });
-      if (recaptchaVerifierRef.current) recaptchaVerifierRef.current.clear();
-      recaptchaVerifierRef.current = null;
-      setupRecaptcha();
+      // Reset recaptcha on failure
+      if (recaptchaVerifierRef.current) {
+        recaptchaVerifierRef.current.clear();
+        recaptchaVerifierRef.current = null;
+        initRecaptcha();
+      }
     } finally {
       setIsLoading(false);
     }
@@ -134,6 +140,7 @@ export default function LoginPage() {
     setIsLoading(true);
     try {
       await confirmationResult.confirm(otp);
+      toast({ title: "Welcome!", description: "You have signed in successfully." });
     } catch (error: any) {
       toast({ variant: "destructive", title: "Invalid OTP", description: error.message });
     } finally {
@@ -183,7 +190,7 @@ export default function LoginPage() {
               <span className="bg-background px-2 text-muted-foreground">Or</span>
             </div>
           </div>
-          <Tabs defaultValue="phone" className="w-full" onValueChange={(tab) => { if (tab === 'phone') setTimeout(setupRecaptcha, 100); }}>
+          <Tabs defaultValue="phone" className="w-full" onValueChange={(tab) => { if (tab === 'phone') setTimeout(initRecaptcha, 100); }}>
             <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="phone" disabled={isLoading}>Phone</TabsTrigger>
               <TabsTrigger value="email" disabled={isLoading}>Email</TabsTrigger>
@@ -211,14 +218,14 @@ export default function LoginPage() {
                     <Label htmlFor="phone">Phone Number</Label>
                     <Input id="phone" type="tel" placeholder="+1 555 555 5555" value={phone} onChange={e => setPhone(e.target.value)} disabled={isLoading}/>
                   </div>
-                  <div id="recaptcha-container" className="flex justify-center"></div>
+                  <div id="recaptcha-container" className="flex justify-center my-2"></div>
                   <Button className="w-full" onClick={handlePhoneSignIn} disabled={isLoading || !phone}>Send OTP</Button>
                 </div>
               ) : (
                 <div className="space-y-4">
                   <div className="space-y-2">
                     <Label htmlFor="otp">Verification Code</Label>
-                    <Input id="otp" type="text" value={otp} onChange={e => setOtp(e.target.value)} disabled={isLoading} />
+                    <Input id="otp" type="text" placeholder="123456" value={otp} onChange={e => setOtp(e.target.value)} disabled={isLoading} />
                   </div>
                   <Button className="w-full" onClick={handleOtpSubmit} disabled={isLoading || !otp}>Verify Code</Button>
                 </div>
