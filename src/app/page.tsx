@@ -2,7 +2,7 @@
 
 import type { ReactElement } from 'react';
 import { useState, useEffect, useMemo } from 'react';
-import { AlertCircle, MapPinOff, Loader } from 'lucide-react';
+import { AlertCircle, MapPinOff, Loader, Sparkles } from 'lucide-react';
 import Link from 'next/link';
 import {
   collection,
@@ -30,7 +30,7 @@ import { prioritizePosts } from '@/ai/flows/prioritize';
 
 const MapView = dynamic(() => import('@/components/map-view'), { 
     ssr: false,
-    loading: () => <Skeleton className="h-[600px] w-full rounded-lg" />
+    loading: () => <Skeleton className="h-[600px] w-full rounded-[2rem]" />
 });
 
 const POST_RADIUS_KM = 10;
@@ -130,8 +130,11 @@ export default function Home(): ReactElement {
 
   if (isLoading) {
     return (
-      <div className="container mx-auto max-w-6xl p-4 lg:p-8 flex items-center justify-center min-h-[50vh]">
-        <Loader className="h-10 w-10 animate-spin text-primary" />
+      <div className="container mx-auto max-w-6xl p-8 flex items-center justify-center min-h-[50vh]">
+        <div className="flex flex-col items-center gap-4">
+          <Loader className="h-10 w-10 animate-spin text-primary" />
+          <p className="text-sm font-bold text-slate-400 uppercase tracking-widest">Syncing with community...</p>
+        </div>
       </div>
     );
   }
@@ -141,19 +144,23 @@ export default function Home(): ReactElement {
   }
 
   return (
-    <div className="container mx-auto max-w-6xl p-4 lg:p-8">
-      <div className="lg:grid lg:grid-cols-3 lg:gap-8">
-        <div className="lg:col-span-2">
+    <div className="container mx-auto max-w-6xl p-6 lg:p-10">
+      <div className="lg:grid lg:grid-cols-12 lg:gap-10">
+        <div className="lg:col-span-8">
           {locationError && (
-            <Alert variant="default" className="mb-6 bg-yellow-50 border-yellow-200 text-yellow-800">
-              <AlertCircle className="h-4 w-4" />
-              <AlertTitle>Showing Global Feed</AlertTitle>
-              <AlertDescription>
-                Location services are disabled. Enable location for nearby results.
-                <Button variant="outline" size="sm" onClick={getLocation} className="mt-2 ml-auto block">
-                  Retry
+            <Alert variant="default" className="mb-10 bg-amber-50 border-amber-200 text-amber-800 rounded-[2rem] p-6 shadow-lg shadow-amber-200/20">
+              <AlertCircle className="h-5 w-5 text-amber-600" />
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 w-full">
+                <div>
+                  <AlertTitle className="font-black text-lg">Showing Global Feed</AlertTitle>
+                  <AlertDescription className="font-medium opacity-80">
+                    Location is off. We're showing you the world! Enable location for local updates.
+                  </AlertDescription>
+                </div>
+                <Button variant="outline" size="sm" onClick={getLocation} className="rounded-full font-bold border-amber-300 hover:bg-amber-100">
+                  Enable Nearby
                 </Button>
-              </AlertDescription>
+              </div>
             </Alert>
           )}
 
@@ -166,16 +173,16 @@ export default function Home(): ReactElement {
           />
 
           {postsError && (
-            <Alert variant="destructive">
-              <AlertCircle className="h-4 w-4" />
-              <AlertTitle>Error loading feed</AlertTitle>
-              <AlertDescription>Please refresh the page or check your connection.</AlertDescription>
+            <Alert variant="destructive" className="rounded-[2rem] p-6 mb-10">
+              <AlertCircle className="h-5 w-5" />
+              <AlertTitle className="font-black">Sync Interrupted</AlertTitle>
+              <AlertDescription className="font-medium">We couldn't reach the local server. Please check your signal.</AlertDescription>
             </Alert>
           )}
 
           {finalPosts.length > 0 ? (
             viewType === 'list' ? (
-                <div className="grid gap-6">
+                <div className="grid gap-10">
                 {finalPosts.map((post) => (
                     <PostCard
                     key={post.id}
@@ -185,27 +192,51 @@ export default function Home(): ReactElement {
                 ))}
                 </div>
             ) : (
-                <div className="aspect-video h-[600px] w-full rounded-lg border overflow-hidden">
+                <div className="aspect-[16/10] h-[650px] w-full social-card overflow-hidden">
                     <MapView posts={finalPosts} initialViewState={initialViewState} />
                 </div>
             )
           ) : (
-            <div className="mt-12 flex flex-col items-center justify-center gap-4 rounded-lg border-2 border-dashed p-12 text-center bg-card">
-              <MapPinOff className="h-12 w-12 text-muted-foreground opacity-50" />
-              <h2 className="text-xl font-semibold">No posts found</h2>
-              <p className="max-w-md text-muted-foreground">Try switching to the Global feed or be the first to post something new!</p>
-              <Button asChild>
-                <Link href="/create-post">Create New Post</Link>
-              </Button>
+            <div className="mt-12 flex flex-col items-center justify-center gap-6 rounded-[3rem] border-4 border-dashed border-slate-100 p-20 text-center bg-white/50">
+              <div className="bg-slate-50 p-6 rounded-full">
+                <MapPinOff className="h-16 w-16 text-slate-200" />
+              </div>
+              <div className="space-y-2">
+                <h2 className="text-3xl font-black text-slate-900 tracking-tight">The map is quiet...</h2>
+                <p className="max-w-md text-slate-500 font-medium text-lg leading-relaxed">No posts found in your area yet. Be the first to report something or switch to global.</p>
+              </div>
+              <div className="flex items-center gap-4">
+                <Button asChild size="lg" className="rounded-full px-8 font-black shadow-xl shadow-primary/20 h-14">
+                  <Link href="/create-post">REPORT FIRST ISSUE</Link>
+                </Button>
+                <Button variant="ghost" onClick={() => setFeedType('global')} className="rounded-full font-bold h-14 px-8">
+                  Switch to Global
+                </Button>
+              </div>
             </div>
           )}
         </div>
 
-        <aside className="hidden lg:block pt-20">
-          <CommunityHub
-            posts={allPosts ?? []}
-            volunteers={volunteers ?? []}
-          />
+        <aside className="hidden lg:block lg:col-span-4 pt-16">
+          <div className="sticky top-28 space-y-6">
+            <CommunityHub
+              posts={allPosts ?? []}
+              volunteers={volunteers ?? []}
+            />
+            
+            {/* AI Insights Card Placeholder */}
+            <div className="social-card p-6 bg-gradient-to-br from-primary to-indigo-600 text-white border-none">
+              <div className="flex items-center gap-2 mb-3">
+                <Sparkles className="h-5 w-5 text-white animate-pulse" />
+                <span className="text-xs font-black uppercase tracking-widest opacity-80">Community AI</span>
+              </div>
+              <h3 className="text-xl font-black mb-2 leading-tight">Collective Intelligence is active.</h3>
+              <p className="text-sm font-medium opacity-90 leading-relaxed mb-4">AI is currently sorting issues by community urgency and verified results.</p>
+              <div className="h-1 bg-white/20 rounded-full w-full overflow-hidden">
+                <div className="h-full bg-white/60 w-[70%] animate-pulse" />
+              </div>
+            </div>
+          </div>
         </aside>
       </div>
     </div>
