@@ -24,7 +24,7 @@ export interface Post {
   lng: number;
   upvotes: number;
   volunteers: number;
-  timestamp: Timestamp | Date; // Allow both for client-side creation and Firestore data
+  timestamp: Timestamp | Date;
   urgency?: UrgencyLevel;
   status: PostStatus;
   resolvedImageUrl?: string;
@@ -34,7 +34,7 @@ export interface Post {
 
 export interface PostWithDistance extends Post {
   distance: number;
-  timestamp: Date; // Ensure timestamp is a Date object for client-side sorting
+  timestamp: Date;
 }
 
 export interface User {
@@ -58,7 +58,6 @@ export interface Team {
   longitude: number;
   memberIds: string[];
 }
-
 
 export type SortType = 'priority' | 'latest' | 'upvotes' | 'distance';
 export type ViewType = 'list' | 'map';

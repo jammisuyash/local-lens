@@ -10,7 +10,6 @@ import {
   orderBy,
   limit,
   Timestamp,
-  where,
 } from 'firebase/firestore';
 import dynamic from 'next/dynamic';
 
@@ -24,7 +23,7 @@ import LandingPage from '@/components/landing-page';
 
 import { useLocation } from '@/hooks/use-location';
 import { useCollection, useFirestore, useUser } from '@/firebase';
-import type { Post, PostWithDistance, SortType, User as AppUser, ViewType } from '@/lib/types';
+import type { Post, PostWithDistance, SortType, ViewType } from '@/lib/types';
 import { calculateDistance } from '@/lib/utils';
 import { prioritizePosts } from '@/ai/flows/prioritize';
 
@@ -47,6 +46,7 @@ export default function Home(): ReactElement {
   const [finalPosts, setFinalPosts] = useState<PostWithDistance[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
 
+  // Strictly gate queries by user authentication to prevent permission errors
   const postsQuery = useMemo(() => {
     if (!firestore || !user) return null;
     return query(
@@ -56,18 +56,8 @@ export default function Home(): ReactElement {
     );
   }, [firestore, user]);
 
-  const volunteersQuery = useMemo(() => {
-    if (!firestore || !user) return null;
-    return query(
-      collection(firestore, 'users'),
-      where('isVolunteer', '==', true)
-    );
-  }, [firestore, user]);
-
   const { data: allPosts, isLoading: isLoadingPosts, error: postsError } =
     useCollection<Post>(postsQuery);
-  const { data: volunteers, isLoading: isLoadingVolunteers } =
-    useCollection<AppUser>(volunteersQuery);
 
   useEffect(() => {
     if (!user || isLoadingPosts || !allPosts) {
@@ -123,7 +113,7 @@ export default function Home(): ReactElement {
     };
   }, [allPosts, location, sortType, isLoadingPosts, user]);
 
-  const isLoading = isAuthLoading || (user && (isLoadingPosts || isProcessing || isLoadingVolunteers));
+  const isLoading = isAuthLoading || (user && (isLoadingPosts || isProcessing));
   const initialViewState = location 
     ? { latitude: location.latitude, longitude: location.longitude, zoom: 12 } 
     : { latitude: 34.0522, longitude: -118.2437, zoom: 9 };
@@ -221,10 +211,9 @@ export default function Home(): ReactElement {
           <div className="sticky top-28 space-y-6">
             <CommunityHub
               posts={allPosts ?? []}
-              volunteers={volunteers ?? []}
+              volunteers={[]}
             />
             
-            {/* AI Insights Card Placeholder */}
             <div className="social-card p-6 bg-gradient-to-br from-primary to-indigo-600 text-white border-none">
               <div className="flex items-center gap-2 mb-3">
                 <Sparkles className="h-5 w-5 text-white animate-pulse" />
